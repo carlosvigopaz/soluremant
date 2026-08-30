@@ -97,6 +97,8 @@ public sealed class Worker : Entity
         Telephone = string.IsNullOrWhiteSpace(telephone) ? null : telephone.Trim();
         Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
     }
+
+    public void Deactivate() => Active = false;
 }
 
 public sealed class Material : Entity
@@ -127,6 +129,8 @@ public sealed class Material : Entity
         PreferredSupplier = string.IsNullOrWhiteSpace(supplier) ? null : supplier.Trim();
         Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
     }
+
+    public void Deactivate() => Active = false;
 }
 
 public sealed class Tool : Entity
@@ -168,6 +172,8 @@ public sealed class Tool : Entity
         PurchaseCost = purchaseCost;
         Notes = string.IsNullOrWhiteSpace(notes) ? null : notes.Trim();
     }
+
+    public void Deactivate() => Active = false;
 }
 
 public sealed class Project : Entity

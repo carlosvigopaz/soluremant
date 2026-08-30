@@ -1,8 +1,8 @@
 export type PagedResponse<T> = { items: T[]; page: number; pageSize: number; total: number }
-export type Customer = { id: string; type: number; displayName: string; documentNumber?: string; email?: string; telephone?: string; address?: string; active: boolean }
-export type Worker = { id: string; name: string; specialty: string; defaultPaymentBasis: number; defaultHourlyCost: number; defaultDailyCost: number; defaultTransportationMode: number; defaultTransportationFare: number; active: boolean }
-export type Material = { id: string; name: string; unitOfMeasure: string; defaultUnitCost: number; active: boolean }
-export type Tool = { id: string; name: string; ownershipType: number; defaultCostMethod: number; defaultHourlyCost: number; defaultDailyCost: number; defaultFixedCost: number; quantityAvailable: number; active: boolean }
+export type Customer = { id: string; type: number; displayName: string; documentNumber?: string; email?: string; telephone?: string; address?: string; notes?: string; active: boolean }
+export type Worker = { id: string; name: string; specialty: string; defaultPaymentBasis: number; defaultHourlyCost: number; defaultDailyCost: number; defaultTransportationMode: number; defaultTransportationFare: number; telephone?: string; notes?: string; active: boolean }
+export type Material = { id: string; name: string; unitOfMeasure: string; defaultUnitCost: number; description?: string; preferredSupplier?: string; notes?: string; active: boolean }
+export type Tool = { id: string; name: string; ownershipType: number; defaultCostMethod: number; defaultHourlyCost: number; defaultDailyCost: number; defaultFixedCost: number; quantityAvailable: number; description?: string; purchaseCost?: number; notes?: string; active: boolean }
 export type Project = { id: string; projectNumber: string; name: string; customer: string; status: number; location?: string }
 export type EstimateListItem = { id: string; estimateNumber: string; revision: number; title: string; customer: string; status: number; directCost: number; finalPrice: number; updatedAt: string }
 export type Dashboard = { activeProjects: number; draftEstimates: number; sentEstimates: number; recentEstimates: EstimateListItem[] }
@@ -40,7 +40,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
 
 export const list = {
   dashboard: () => api<Dashboard>('/api/v1/dashboard'),
-  customers: () => api<PagedResponse<Customer>>('/api/v1/customers?pageSize=100'),
+  customers: () => api<PagedResponse<Customer>>('/api/v1/customers?pageSize=100&active=true'),
   workers: () => api<PagedResponse<Worker>>('/api/v1/workers?pageSize=100&active=true'),
   materials: () => api<PagedResponse<Material>>('/api/v1/materials?pageSize=100&active=true'),
   tools: () => api<PagedResponse<Tool>>('/api/v1/tools?pageSize=100&active=true'),

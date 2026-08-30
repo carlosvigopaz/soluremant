@@ -263,6 +263,18 @@ a {
   gap: 2px;
 }
 
+.row-actions {
+  min-width: 76px;
+}
+
+.mobile-row-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid #eef2f7;
+}
+
 .summary-row,
 .print-total {
   display: flex;

@@ -1,16 +1,16 @@
 import './index.css'
 import {
-  Alert, AppBar, Box, Button, Chip, CircularProgress, Container, Divider, Drawer, FormControl, IconButton, InputLabel,
+  Alert, AppBar, Box, Button, Chip, CircularProgress, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Drawer, FormControl, IconButton, InputLabel,
   MenuItem, Paper, Select, Stack, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Toolbar,
   Typography,
 } from '@mui/material'
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Calculator, FileText, Hammer, Home, LogOut, Menu as MenuIcon, Package, Printer, Users, Wrench, X } from 'lucide-react'
+import { Calculator, FileText, Hammer, Home, LogOut, Menu as MenuIcon, Package, Pencil, Printer, Trash2, Users, Wrench, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Navigate, NavLink, Route, BrowserRouter as Router, Routes, useNavigate, useParams } from 'react-router-dom'
 import { z } from 'zod'
-import { api, list, type Customer, type EstimateDetail, type EstimateListItem, type Material, type Tool, type Worker } from './api/client'
+import { api, list, type EstimateDetail, type EstimateListItem, type Material, type Tool, type Worker } from './api/client'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
 import { currency, t } from './i18n/es-PE'
 
@@ -47,6 +47,15 @@ export function calculatePreview(input: EstimatePreviewInput) {
 type SortDirection = 'asc' | 'desc'
 type SortValue = string | number | Date | null | undefined
 type TableColumn<TItem> = readonly [label: string, render: (item: TItem) => string, sortValue?: (item: TItem) => SortValue]
+type FormValue = string | number
+type EntityField<TPayload extends Record<string, FormValue>> = { key: keyof TPayload; label: string }
+type EntityEditorConfig<TItem extends { id: string }, TPayload extends Record<string, FormValue>> = {
+  path: string
+  queryKey: string
+  defaults: TPayload
+  fields: Array<EntityField<TPayload>>
+  fromItem: (item: TItem) => TPayload
+}
 
 function compareSortValues(left: SortValue, right: SortValue) {
   const leftValue = left instanceof Date ? left.getTime() : left
@@ -199,50 +208,118 @@ function Dashboard() {
   </Page>
 }
 
-function CatalogList<TItem extends { id: string }>(props: { title: string; queryKey: string; queryFn: () => Promise<{ items: TItem[] }>; columns: Array<TableColumn<TItem>>; form: React.ReactNode }) {
+function CatalogList<TItem extends { id: string }, TPayload extends Record<string, FormValue>>(props: { title: string; queryKey: string; queryFn: () => Promise<{ items: TItem[] }>; columns: Array<TableColumn<TItem>>; form: React.ReactNode; editor?: EntityEditorConfig<TItem, TPayload> }) {
   const query = useQuery({ queryKey: [props.queryKey], queryFn: props.queryFn })
+  const qc = useQueryClient()
+  const [editing, setEditing] = useState<TItem | null>(null)
+  const deleteMutation = useMutation({
+    mutationFn: (item: TItem) => api<void>(`${props.editor?.path}/${item.id}`, { method: 'DELETE' }),
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: [props.queryKey] })
+    },
+  })
   return <Page title={props.title}>
     <Stack direction={{ xs: 'column', lg: 'row' }} spacing={3} sx={{ alignItems: { xs: 'stretch', lg: 'flex-start' } }}>
       <Paper className="panel list-panel">
         {query.isLoading ? <CircularProgress /> : query.isError || !query.data ? <ErrorBox error={query.error} /> : (
-          <DataTable items={query.data.items} columns={props.columns} />
+          <DataTable
+            items={query.data.items}
+            columns={props.columns}
+            actions={props.editor ? item => <RowActions
+              onEdit={() => setEditing(item)}
+              onDelete={() => {
+                if (window.confirm("Eliminar este registro? Se ocultara para nuevos presupuestos.")) deleteMutation.mutate(item)
+              }}
+              deleting={deleteMutation.isPending}
+            /> : undefined}
+          />
         )}
       </Paper>
       {props.form}
     </Stack>
+    {props.editor && editing && <EntityEditDialog
+      key={editing.id}
+      item={editing}
+      editor={props.editor}
+      onClose={() => setEditing(null)}
+    />}
   </Page>
 }
 
 function CustomersPage() {
-  return <CatalogList<Customer> title={t.customers} queryKey="customers" queryFn={list.customers} columns={[
+  return <CatalogList title={t.customers} queryKey="customers" queryFn={list.customers} columns={[
     ['Nombre', x => x.displayName],
     ['Documento', x => x.documentNumber ?? '-'],
     ['Telefono', x => x.telephone ?? '-'],
-  ]} form={<CustomerForm />} />
+  ]} form={<CustomerForm />} editor={{
+    path: '/api/v1/customers',
+    queryKey: 'customers',
+    defaults: { type: 2, displayName: '', documentNumber: '', email: '', telephone: '', address: '', notes: '' },
+    fields: [
+      { key: 'displayName', label: 'Nombre' },
+      { key: 'documentNumber', label: 'DNI/RUC' },
+      { key: 'email', label: 'Email' },
+      { key: 'telephone', label: 'Telefono' },
+      { key: 'address', label: 'Direccion' },
+    ],
+    fromItem: item => ({ type: item.type, displayName: item.displayName, documentNumber: item.documentNumber ?? '', email: item.email ?? '', telephone: item.telephone ?? '', address: item.address ?? '', notes: item.notes ?? '' }),
+  }} />
 }
 
 function WorkersPage() {
-  return <CatalogList<Worker> title={t.workers} queryKey="workers" queryFn={list.workers} columns={[
+  return <CatalogList title={t.workers} queryKey="workers" queryFn={list.workers} columns={[
     ['Nombre', x => x.name],
     ['Especialidad', x => x.specialty],
     ['Tarifa', x => `${currency.format(x.defaultHourlyCost)}/h ${currency.format(x.defaultDailyCost)}/dia`, x => x.defaultDailyCost],
-  ]} form={<WorkerForm />} />
+  ]} form={<WorkerForm />} editor={{
+    path: '/api/v1/workers',
+    queryKey: 'workers',
+    defaults: { name: '', specialty: '', defaultPaymentBasis: 1, defaultHourlyCost: 25, defaultDailyCost: 150, defaultTransportationMode: 1, defaultTransportationFare: 8, telephone: '', notes: '' },
+    fields: [
+      { key: 'name', label: 'Nombre' },
+      { key: 'specialty', label: 'Especialidad' },
+      { key: 'defaultHourlyCost', label: 'Costo hora' },
+      { key: 'defaultDailyCost', label: 'Costo dia' },
+      { key: 'defaultTransportationFare', label: 'Movilidad' },
+    ],
+    fromItem: item => ({ name: item.name, specialty: item.specialty, defaultPaymentBasis: item.defaultPaymentBasis, defaultHourlyCost: item.defaultHourlyCost, defaultDailyCost: item.defaultDailyCost, defaultTransportationMode: item.defaultTransportationMode, defaultTransportationFare: item.defaultTransportationFare, telephone: item.telephone ?? '', notes: item.notes ?? '' }),
+  }} />
 }
 
 function MaterialsPage() {
-  return <CatalogList<Material> title={t.materials} queryKey="materials" queryFn={list.materials} columns={[
+  return <CatalogList title={t.materials} queryKey="materials" queryFn={list.materials} columns={[
     ['Nombre', x => x.name],
     ['Unidad', x => x.unitOfMeasure],
     ['Costo', x => currency.format(x.defaultUnitCost), x => x.defaultUnitCost],
-  ]} form={<MaterialForm />} />
+  ]} form={<MaterialForm />} editor={{
+    path: '/api/v1/materials',
+    queryKey: 'materials',
+    defaults: { name: '', unitOfMeasure: 'unidad', defaultUnitCost: 0, description: '', preferredSupplier: '', notes: '' },
+    fields: [
+      { key: 'name', label: 'Nombre' },
+      { key: 'unitOfMeasure', label: 'Unidad' },
+      { key: 'defaultUnitCost', label: 'Costo unitario' },
+    ],
+    fromItem: item => ({ name: item.name, unitOfMeasure: item.unitOfMeasure, defaultUnitCost: item.defaultUnitCost, description: item.description ?? '', preferredSupplier: item.preferredSupplier ?? '', notes: item.notes ?? '' }),
+  }} />
 }
 
 function ToolsPage() {
-  return <CatalogList<Tool> title={t.tools} queryKey="tools" queryFn={list.tools} columns={[
+  return <CatalogList title={t.tools} queryKey="tools" queryFn={list.tools} columns={[
     ['Nombre', x => x.name],
     ['Cantidad', x => String(x.quantityAvailable), x => x.quantityAvailable],
     ['Costo dia', x => currency.format(x.defaultDailyCost), x => x.defaultDailyCost],
-  ]} form={<ToolForm />} />
+  ]} form={<ToolForm />} editor={{
+    path: '/api/v1/tools',
+    queryKey: 'tools',
+    defaults: { name: '', ownershipType: 1, defaultCostMethod: 2, defaultHourlyCost: 0, defaultDailyCost: 0, defaultFixedCost: 0, quantityAvailable: 1, description: '', purchaseCost: 0, notes: '' },
+    fields: [
+      { key: 'name', label: 'Nombre' },
+      { key: 'defaultDailyCost', label: 'Costo por dia' },
+      { key: 'quantityAvailable', label: 'Cantidad' },
+    ],
+    fromItem: item => ({ name: item.name, ownershipType: item.ownershipType, defaultCostMethod: item.defaultCostMethod, defaultHourlyCost: item.defaultHourlyCost, defaultDailyCost: item.defaultDailyCost, defaultFixedCost: item.defaultFixedCost, quantityAvailable: item.quantityAvailable, description: item.description ?? '', purchaseCost: item.purchaseCost ?? 0, notes: item.notes ?? '' }),
+  }} />
 }
 
 function ProjectsPage() {
@@ -430,7 +507,6 @@ function ToolForm() {
   return <SimpleCreateForm queryKey="tools" path="/api/v1/tools" defaults={{ name: '', ownershipType: 1, defaultCostMethod: 2, defaultHourlyCost: 0, defaultDailyCost: 0, defaultFixedCost: 0, quantityAvailable: 1, description: '', purchaseCost: 0, notes: '' }} fields={['name', 'defaultDailyCost', 'quantityAvailable']} labels={['Nombre', 'Costo por dia', 'Cantidad']} />
 }
 
-type FormValue = string | number
 function SimpleCreateForm<TPayload extends Record<string, FormValue>>(props: { queryKey: string; path: string; defaults: TPayload; fields: Array<keyof TPayload>; labels: string[] }) {
   const qc = useQueryClient()
   const [payload, setPayload] = useState<TPayload>(props.defaults)
@@ -453,6 +529,50 @@ function SimpleCreateForm<TPayload extends Record<string, FormValue>>(props: { q
   </Paper>
 }
 
+function RowActions({ onEdit, onDelete, deleting }: { onEdit: () => void; onDelete: () => void; deleting: boolean }) {
+  return <Stack className="row-actions" direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
+    <IconButton aria-label="Editar" title="Editar" size="small" onClick={onEdit}>
+      <Pencil size={17} />
+    </IconButton>
+    <IconButton aria-label="Eliminar" title="Eliminar" size="small" color="error" onClick={onDelete} disabled={deleting}>
+      <Trash2 size={17} />
+    </IconButton>
+  </Stack>
+}
+
+function EntityEditDialog<TItem extends { id: string }, TPayload extends Record<string, FormValue>>(props: { item: TItem; editor: EntityEditorConfig<TItem, TPayload>; onClose: () => void }) {
+  const qc = useQueryClient()
+  const [payload, setPayload] = useState<TPayload>(() => props.editor.fromItem(props.item))
+  const mutation = useMutation({
+    mutationFn: () => api(`${props.editor.path}/${props.item.id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+    onSuccess: async () => {
+      props.onClose()
+      await qc.invalidateQueries({ queryKey: [props.editor.queryKey] })
+    },
+  })
+  return <Dialog open onClose={props.onClose} fullWidth maxWidth="sm">
+    <DialogTitle>Editar</DialogTitle>
+    <DialogContent>
+      <Stack spacing={2} sx={{ pt: 1 }}>
+        {props.editor.fields.map(field => (
+          <TextField
+            key={String(field.key)}
+            label={field.label}
+            value={payload[field.key]}
+            type={typeof payload[field.key] === 'number' ? 'number' : 'text'}
+            onChange={event => setPayload({ ...payload, [field.key]: typeof payload[field.key] === 'number' ? Number(event.target.value) : event.target.value })}
+          />
+        ))}
+        {mutation.isError && <ErrorBox error={mutation.error} />}
+      </Stack>
+    </DialogContent>
+    <DialogActions>
+      <Button onClick={props.onClose}>Cancelar</Button>
+      <Button variant="contained" onClick={() => mutation.mutate()} disabled={mutation.isPending}>Guardar</Button>
+    </DialogActions>
+  </Dialog>
+}
+
 function Page({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
   return <Stack spacing={{ xs: 2, sm: 3 }}>
     <Stack className="page-header">
@@ -463,7 +583,7 @@ function Page({ title, action, children }: { title: string; action?: React.React
   </Stack>
 }
 
-function DataTable<TItem>({ items, columns }: { items: TItem[]; columns: Array<TableColumn<TItem>> }) {
+function DataTable<TItem>({ items, columns, actions }: { items: TItem[]; columns: Array<TableColumn<TItem>>; actions?: (item: TItem) => React.ReactNode }) {
   const table = useTableState(items, columns)
   if (!items.length) return <Typography color="text.secondary">{t.empty}</Typography>
   return <>
@@ -481,7 +601,7 @@ function DataTable<TItem>({ items, columns }: { items: TItem[]; columns: Array<T
             {label}
           </TableSortLabel>
         </TableCell>
-      ))}</TableRow></TableHead><TableBody>{table.pagedItems.map((item, index) => <TableRow key={index}>{columns.map(([label, render]) => <TableCell key={label}>{render(item)}</TableCell>)}</TableRow>)}</TableBody></Table>
+      ))}{actions && <TableCell align="right">Acciones</TableCell>}</TableRow></TableHead><TableBody>{table.pagedItems.map((item, index) => <TableRow key={index}>{columns.map(([label, render]) => <TableCell key={label}>{render(item)}</TableCell>)}{actions && <TableCell align="right">{actions(item)}</TableCell>}</TableRow>)}</TableBody></Table>
     </Box>
     <Stack className="mobile-list" spacing={1.25}>
       {table.pagedItems.map((item, index) => (
@@ -492,6 +612,7 @@ function DataTable<TItem>({ items, columns }: { items: TItem[]; columns: Array<T
               <strong>{render(item)}</strong>
             </Box>
           ))}
+          {actions && <Box className="mobile-row-actions">{actions(item)}</Box>}
         </Paper>
       ))}
     </Stack>

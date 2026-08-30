@@ -80,6 +80,28 @@ public sealed class ApiSmokeTests
         Assert.Equal(100m, json.RootElement.GetProperty("directCost").GetDecimal());
     }
 
+    [Fact]
+    public async Task DeleteMaterial_DeactivatesWithoutChangingExistingEstimate()
+    {
+        await using var app = new TestApiFactory();
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SoluremantDbContext>();
+        var customer = new soluremant.Domain.Entities.Customer(soluremant.Domain.Entities.CustomerType.Company, "Constructora Ejemplo SAC", "20123456789", null, null, null, null);
+        var material = new soluremant.Domain.Entities.Material("Pintura", "galon", 80m, null, null, null);
+        var estimate = new soluremant.Domain.Entities.Estimate("PRE-2026-000002", 1, customer.Id, null, "Pintado", null, "PEN", null, "test");
+        estimate.AddMaterialLine(material.Id, material.Name, material.UnitOfMeasure, 2m, material.DefaultUnitCost, null);
+        db.AddRange(customer, material, estimate);
+        await db.SaveChangesAsync();
+
+        var response = await app.CreateClient().DeleteAsync($"/api/v1/materials/{material.Id}");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var detail = await app.CreateClient().GetAsync($"/api/v1/estimates/{estimate.Id}");
+        using var json = JsonDocument.Parse(await detail.Content.ReadAsStringAsync());
+        Assert.Equal(160m, json.RootElement.GetProperty("directCost").GetDecimal());
+        Assert.False(await db.Materials.Where(x => x.Id == material.Id).Select(x => x.Active).SingleAsync());
+    }
+
     private sealed class TestApiFactory : WebApplicationFactory<Program>
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)

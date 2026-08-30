@@ -18,30 +18,35 @@ public static class CatalogEndpoints
         customers.MapGet("/{id:guid}", GetCustomer);
         customers.MapPost("/", CreateCustomer).RequireAuthorization(AuthConstants.CanManage);
         customers.MapPut("/{id:guid}", UpdateCustomer).RequireAuthorization(AuthConstants.CanManage);
+        customers.MapDelete("/{id:guid}", DeleteCustomer).RequireAuthorization(AuthConstants.CanManage);
 
         var workers = api.MapGroup("/workers");
         workers.MapGet("/", ListWorkers);
         workers.MapGet("/{id:guid}", GetWorker);
         workers.MapPost("/", CreateWorker).RequireAuthorization(AuthConstants.CanManage);
         workers.MapPut("/{id:guid}", UpdateWorker).RequireAuthorization(AuthConstants.CanManage);
+        workers.MapDelete("/{id:guid}", DeleteWorker).RequireAuthorization(AuthConstants.CanManage);
 
         var materials = api.MapGroup("/materials");
         materials.MapGet("/", ListMaterials);
         materials.MapGet("/{id:guid}", GetMaterial);
         materials.MapPost("/", CreateMaterial).RequireAuthorization(AuthConstants.CanManage);
         materials.MapPut("/{id:guid}", UpdateMaterial).RequireAuthorization(AuthConstants.CanManage);
+        materials.MapDelete("/{id:guid}", DeleteMaterial).RequireAuthorization(AuthConstants.CanManage);
 
         var tools = api.MapGroup("/tools");
         tools.MapGet("/", ListTools);
         tools.MapGet("/{id:guid}", GetTool);
         tools.MapPost("/", CreateTool).RequireAuthorization(AuthConstants.CanManage);
         tools.MapPut("/{id:guid}", UpdateTool).RequireAuthorization(AuthConstants.CanManage);
+        tools.MapDelete("/{id:guid}", DeleteTool).RequireAuthorization(AuthConstants.CanManage);
 
         var projects = api.MapGroup("/projects");
         projects.MapGet("/", ListProjects);
         projects.MapGet("/{id:guid}", GetProject);
         projects.MapPost("/", CreateProject).RequireAuthorization(AuthConstants.CanManage);
         projects.MapPut("/{id:guid}", UpdateProject).RequireAuthorization(AuthConstants.CanManage);
+        projects.MapDelete("/{id:guid}", DeleteProject).RequireAuthorization(AuthConstants.CanManage);
 
         var settings = api.MapGroup("/settings");
         settings.MapGet("/", async (SoluremantDbContext db, CancellationToken ct) =>
@@ -103,6 +108,15 @@ public static class CatalogEndpoints
         return Results.Ok(customer);
     }
 
+    private static async Task<IResult> DeleteCustomer(Guid id, SoluremantDbContext db, CancellationToken ct)
+    {
+        var customer = await db.Customers.FindAsync([id], ct);
+        if (customer is null) return EndpointHelpers.NotFoundProblem("El cliente no existe.");
+        customer.Deactivate();
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
     private static async Task<PagedResponse<Worker>> ListWorkers(string? search, bool? active, int? page, int? pageSize, SoluremantDbContext db, CancellationToken ct)
     {
         var pageValue = Math.Max(page ?? 1, 1);
@@ -133,6 +147,15 @@ public static class CatalogEndpoints
         item.Update(r.Name, r.Specialty, r.DefaultPaymentBasis, r.DefaultHourlyCost, r.DefaultDailyCost, r.DefaultTransportationMode, r.DefaultTransportationFare, r.Telephone, r.Notes);
         await db.SaveChangesAsync(ct);
         return Results.Ok(item);
+    }
+
+    private static async Task<IResult> DeleteWorker(Guid id, SoluremantDbContext db, CancellationToken ct)
+    {
+        var item = await db.Workers.FindAsync([id], ct);
+        if (item is null) return EndpointHelpers.NotFoundProblem("El trabajador no existe.");
+        item.Deactivate();
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
     }
 
     private static async Task<PagedResponse<Material>> ListMaterials(string? search, bool? active, int? page, int? pageSize, SoluremantDbContext db, CancellationToken ct)
@@ -167,6 +190,15 @@ public static class CatalogEndpoints
         return Results.Ok(item);
     }
 
+    private static async Task<IResult> DeleteMaterial(Guid id, SoluremantDbContext db, CancellationToken ct)
+    {
+        var item = await db.Materials.FindAsync([id], ct);
+        if (item is null) return EndpointHelpers.NotFoundProblem("El material no existe.");
+        item.Deactivate();
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
+    }
+
     private static async Task<PagedResponse<DomainTool>> ListTools(string? search, bool? active, int? page, int? pageSize, SoluremantDbContext db, CancellationToken ct)
     {
         var pageValue = Math.Max(page ?? 1, 1);
@@ -197,6 +229,15 @@ public static class CatalogEndpoints
         item.Update(r.Name, r.OwnershipType, r.DefaultCostMethod, r.DefaultHourlyCost, r.DefaultDailyCost, r.DefaultFixedCost, r.QuantityAvailable, r.Description, r.PurchaseCost, r.Notes);
         await db.SaveChangesAsync(ct);
         return Results.Ok(item);
+    }
+
+    private static async Task<IResult> DeleteTool(Guid id, SoluremantDbContext db, CancellationToken ct)
+    {
+        var item = await db.Tools.FindAsync([id], ct);
+        if (item is null) return EndpointHelpers.NotFoundProblem("La herramienta no existe.");
+        item.Deactivate();
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
     }
 
     private static async Task<PagedResponse<object>> ListProjects(string? search, ProjectStatus? status, int? page, int? pageSize, SoluremantDbContext db, CancellationToken ct)
@@ -235,6 +276,15 @@ public static class CatalogEndpoints
         item.Update(r.Name, r.Description, r.Location, r.PlannedStartDate, r.PlannedEndDate, r.Status, r.Notes, http.CurrentUser());
         await db.SaveChangesAsync(ct);
         return Results.Ok(item);
+    }
+
+    private static async Task<IResult> DeleteProject(Guid id, SoluremantDbContext db, CancellationToken ct)
+    {
+        var item = await db.Projects.FindAsync([id], ct);
+        if (item is null) return EndpointHelpers.NotFoundProblem("El proyecto no existe.");
+        db.Projects.Remove(item);
+        await db.SaveChangesAsync(ct);
+        return Results.NoContent();
     }
 }
 
