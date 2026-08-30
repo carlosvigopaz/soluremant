@@ -1,11 +1,11 @@
 import './index.css'
 import {
-  Alert, AppBar, Box, Button, Chip, CircularProgress, Container, Divider, Drawer, FormControl, InputLabel,
+  Alert, AppBar, Box, Button, Chip, CircularProgress, Container, Divider, Drawer, FormControl, IconButton, InputLabel,
   MenuItem, Paper, Select, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Toolbar,
   Typography,
 } from '@mui/material'
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Calculator, FileText, Hammer, Home, LogOut, Package, Printer, Users, Wrench } from 'lucide-react'
+import { Calculator, FileText, Hammer, Home, LogOut, Menu as MenuIcon, Package, Printer, Users, Wrench, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Navigate, NavLink, Route, BrowserRouter as Router, Routes, useNavigate, useParams } from 'react-router-dom'
@@ -46,6 +46,7 @@ export function calculatePreview(input: EstimatePreviewInput) {
 
 function AppShell() {
   const auth = useAuth()
+  const [mobileNavOpen, setMobileNavOpen] = useState(false)
   if (auth.loading) return <Box className="center"><CircularProgress /></Box>
   if (!auth.authenticated) return <Login />
 
@@ -59,35 +60,53 @@ function AppShell() {
     [t.estimates, '/presupuestos', Calculator],
   ] as const
 
+  const navigation = (
+    <>
+      <Toolbar className="drawer-spacer">
+        <Box sx={{ display: { xs: 'flex', md: 'none' }, justifyContent: 'flex-end', width: '100%' }}>
+          <IconButton aria-label="Cerrar navegacion" onClick={() => setMobileNavOpen(false)}>
+            <X size={20} />
+          </IconButton>
+        </Box>
+      </Toolbar>
+      <Box className="brand-panel">
+        <div className="brand-mark">S</div>
+        <div>
+          <Typography sx={{ fontWeight: 800 }}>Soluremant</Typography>
+          <Typography variant="body2" color="text.secondary">Chorrillos, Lima</Typography>
+        </div>
+      </Box>
+      <Stack component="nav" sx={{ p: 1 }}>
+        {links.map(([label, href, Icon]) => (
+          <NavLink key={href} to={href} onClick={() => setMobileNavOpen(false)} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+            <Icon size={19} /> {label}
+          </NavLink>
+        ))}
+      </Stack>
+    </>
+  )
+
   return (
     <Box className="layout">
       <AppBar position="fixed" color="inherit" elevation={0} className="topbar">
-        <Toolbar>
-          <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: 800 }}>{t.appName}</Typography>
+        <Toolbar className="topbar-toolbar">
+          <IconButton className="mobile-menu-button" aria-label="Abrir navegacion" onClick={() => setMobileNavOpen(true)}>
+            <MenuIcon size={21} />
+          </IconButton>
+          <Typography variant="h6" className="app-title" sx={{ flexGrow: 1, fontWeight: 800 }}>{t.appName}</Typography>
           {!auth.roles.includes('Manager') && !auth.roles.includes('Administrator') && <Chip size="small" label={t.roleReadOnly} />}
-          <Button startIcon={<LogOut size={18} />} onClick={auth.logout}>{t.logout}</Button>
+          <Button className="logout-button" startIcon={<LogOut size={18} />} onClick={auth.logout}>{t.logout}</Button>
         </Toolbar>
       </AppBar>
-      <Drawer variant="permanent" sx={{ width: drawerWidth, '& .MuiDrawer-paper': { width: drawerWidth, boxSizing: 'border-box' } }}>
-        <Toolbar />
-        <Box className="brand-panel">
-          <div className="brand-mark">S</div>
-          <div>
-            <Typography sx={{ fontWeight: 800 }}>Soluremant</Typography>
-            <Typography variant="body2" color="text.secondary">Chorrillos, Lima</Typography>
-          </div>
-        </Box>
-        <Stack component="nav" sx={{ p: 1 }}>
-          {links.map(([label, href, Icon]) => (
-            <NavLink key={href} to={href} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
-              <Icon size={19} /> {label}
-            </NavLink>
-          ))}
-        </Stack>
+      <Drawer className="desktop-drawer" variant="permanent" sx={{ width: drawerWidth, '& .MuiDrawer-paper': { width: drawerWidth, boxSizing: 'border-box' } }}>
+        {navigation}
+      </Drawer>
+      <Drawer className="mobile-drawer" variant="temporary" open={mobileNavOpen} onClose={() => setMobileNavOpen(false)} ModalProps={{ keepMounted: true }} sx={{ '& .MuiDrawer-paper': { width: 'min(86vw, 320px)', boxSizing: 'border-box' } }}>
+        {navigation}
       </Drawer>
       <Box component="main" className="content">
         <Toolbar />
-        <Container maxWidth="xl" sx={{ py: 3 }}>
+        <Container maxWidth="xl" sx={{ py: { xs: 2, sm: 3 }, px: { xs: 1.5, sm: 3 } }}>
           <Routes>
             <Route path="/" element={<Dashboard />} />
             <Route path="/clientes" element={<CustomersPage />} />
@@ -139,7 +158,7 @@ function Dashboard() {
 function CatalogList<TItem extends { id: string }>(props: { title: string; queryKey: string; queryFn: () => Promise<{ items: TItem[] }>; columns: Array<[string, (item: TItem) => string]>; form: React.ReactNode }) {
   const query = useQuery({ queryKey: [props.queryKey], queryFn: props.queryFn })
   return <Page title={props.title}>
-    <Stack direction={{ xs: 'column', lg: 'row' }} spacing={3} sx={{ alignItems: 'flex-start' }}>
+    <Stack direction={{ xs: 'column', lg: 'row' }} spacing={3} sx={{ alignItems: { xs: 'stretch', lg: 'flex-start' } }}>
       <Paper className="panel list-panel">
         {query.isLoading ? <CircularProgress /> : query.isError || !query.data ? <ErrorBox error={query.error} /> : (
           <DataTable items={query.data.items} columns={props.columns} />
@@ -318,7 +337,7 @@ function EstimateBuilder() {
 function EstimateDetailPage() {
   const { id } = useParams()
   const query = useQuery({ queryKey: ['estimate', id], queryFn: () => list.estimate(id ?? ''), enabled: !!id })
-  return <Page title={t.estimates} action={<Button startIcon={<Printer size={18} />} onClick={() => window.print()}>{t.print}</Button>}>
+  return <Page title={t.estimates} action={<Button className="page-action-button" startIcon={<Printer size={18} />} onClick={() => window.print()}>{t.print}</Button>}>
     {query.isLoading ? <CircularProgress /> : query.isError || !query.data ? <ErrorBox error={query.error} /> : <PrintableEstimate estimate={query.data} />}
   </Page>
 }
@@ -339,12 +358,12 @@ export function EstimateSummary({ totals }: { totals: ReturnType<typeof calculat
 
 function PrintableEstimate({ estimate }: { estimate: EstimateDetail }) {
   return <Paper className="print-sheet">
-    <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-      <div><Typography variant="h4" sx={{ fontWeight: 900 }}>Soluremant</Typography><Typography>Servicios generales - Chorrillos, Lima</Typography></div>
-      <div><Typography variant="h6">{estimate.estimateNumber}</Typography><Typography>Revision {estimate.revision}</Typography></div>
+    <Stack className="print-header">
+      <div><Typography className="print-brand" variant="h4" sx={{ fontWeight: 900 }}>Soluremant</Typography><Typography>Servicios generales - Chorrillos, Lima</Typography></div>
+      <div className="print-meta"><Typography variant="h6">{estimate.estimateNumber}</Typography><Typography>Revision {estimate.revision}</Typography></div>
     </Stack>
     <Divider sx={{ my: 2 }} />
-    <Typography variant="h5">{estimate.title}</Typography>
+    <h2 className="print-title">{estimate.title}</h2>
     <Typography color="text.secondary">{estimate.customer}</Typography>
     <DataTable items={[...estimate.laborLines.map(x => ({ d: x.workerNameSnapshot, q: x.quantity, u: 'servicio', a: x.laborCost + x.transportationCost })), ...estimate.materialLines.map(x => ({ d: x.nameSnapshot, q: x.quantity, u: x.unitSnapshot, a: x.totalCost })), ...estimate.toolLines.map(x => ({ d: x.nameSnapshot, q: x.usageQuantity, u: 'uso', a: x.totalCost })), ...estimate.otherExpenseLines.map(x => ({ d: x.description, q: x.quantity, u: 'servicio', a: x.totalCost }))]} columns={[['Descripcion', x => x.d], ['Cantidad', x => String(x.q)], ['Unidad', x => x.u], ['Importe', x => currency.format(x.a)]]} />
     <Box className="print-total"><Typography>Total</Typography><Typography variant="h4">{currency.format(estimate.finalPrice)}</Typography></Box>
@@ -391,20 +410,60 @@ function SimpleCreateForm<TPayload extends Record<string, FormValue>>(props: { q
 }
 
 function Page({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
-  return <Stack spacing={3}><Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}><Typography variant="h4" sx={{ fontWeight: 900 }}>{title}</Typography>{action}</Stack>{children}</Stack>
+  return <Stack spacing={{ xs: 2, sm: 3 }}>
+    <Stack className="page-header">
+      <Typography className="page-title" variant="h4" sx={{ fontWeight: 900 }}>{title}</Typography>
+      {action && <Box className="page-action">{action}</Box>}
+    </Stack>
+    {children}
+  </Stack>
 }
 
 function DataTable<TItem>({ items, columns }: { items: TItem[]; columns: Array<[string, (item: TItem) => string]> }) {
   if (!items.length) return <Typography color="text.secondary">{t.empty}</Typography>
-  return <Table size="small"><TableHead><TableRow>{columns.map(([label]) => <TableCell key={label}>{label}</TableCell>)}</TableRow></TableHead><TableBody>{items.map((item, index) => <TableRow key={index}>{columns.map(([label, render]) => <TableCell key={label}>{render(item)}</TableCell>)}</TableRow>)}</TableBody></Table>
+  return <>
+    <Box className="table-wrap">
+      <Table size="small"><TableHead><TableRow>{columns.map(([label]) => <TableCell key={label}>{label}</TableCell>)}</TableRow></TableHead><TableBody>{items.map((item, index) => <TableRow key={index}>{columns.map(([label, render]) => <TableCell key={label}>{render(item)}</TableCell>)}</TableRow>)}</TableBody></Table>
+    </Box>
+    <Stack className="mobile-list" spacing={1.25}>
+      {items.map((item, index) => (
+        <Paper key={index} className="mobile-row">
+          {columns.map(([label, render], columnIndex) => (
+            <Box key={label} className={columnIndex === 0 ? 'mobile-row-main' : 'mobile-row-field'}>
+              <span>{label}</span>
+              <strong>{render(item)}</strong>
+            </Box>
+          ))}
+        </Paper>
+      ))}
+    </Stack>
+  </>
 }
 
 function EstimateTable({ estimates }: { estimates: EstimateListItem[] }) {
-  return <Table size="small"><TableHead><TableRow><TableCell>Numero</TableCell><TableCell>{t.title}</TableCell><TableCell>{t.customer}</TableCell><TableCell>{t.cost}</TableCell><TableCell>{t.sale}</TableCell><TableCell /></TableRow></TableHead><TableBody>{estimates.map(e => <TableRow key={e.id}><TableCell>{e.estimateNumber}</TableCell><TableCell>{e.title}</TableCell><TableCell>{e.customer}</TableCell><TableCell>{currency.format(e.directCost)}</TableCell><TableCell>{currency.format(e.finalPrice)}</TableCell><TableCell><Button component={NavLink} to={`/presupuestos/${e.id}`} size="small">Ver</Button></TableCell></TableRow>)}</TableBody></Table>
+  if (!estimates.length) return <Typography color="text.secondary">{t.empty}</Typography>
+  return <>
+    <Box className="table-wrap">
+      <Table size="small"><TableHead><TableRow><TableCell>Numero</TableCell><TableCell>{t.title}</TableCell><TableCell>{t.customer}</TableCell><TableCell>{t.cost}</TableCell><TableCell>{t.sale}</TableCell><TableCell /></TableRow></TableHead><TableBody>{estimates.map(e => <TableRow key={e.id}><TableCell>{e.estimateNumber}</TableCell><TableCell>{e.title}</TableCell><TableCell>{e.customer}</TableCell><TableCell>{currency.format(e.directCost)}</TableCell><TableCell>{currency.format(e.finalPrice)}</TableCell><TableCell><Button component={NavLink} to={`/presupuestos/${e.id}`} size="small">Ver</Button></TableCell></TableRow>)}</TableBody></Table>
+    </Box>
+    <Stack className="mobile-list" spacing={1.25}>
+      {estimates.map(e => (
+        <Paper key={e.id} className="mobile-row estimate-mobile-row">
+          <Box className="mobile-row-main"><span>{e.estimateNumber}</span><strong>{e.title}</strong></Box>
+          <Box className="mobile-row-field"><span>{t.customer}</span><strong>{e.customer}</strong></Box>
+          <Box className="mobile-row-split">
+            <Box><span>{t.cost}</span><strong>{currency.format(e.directCost)}</strong></Box>
+            <Box><span>{t.sale}</span><strong>{currency.format(e.finalPrice)}</strong></Box>
+          </Box>
+          <Button component={NavLink} to={`/presupuestos/${e.id}`} size="small" variant="outlined">Ver</Button>
+        </Paper>
+      ))}
+    </Stack>
+  </>
 }
 
 function LineAdder(props: { title: string; value: string; options: ReadonlyArray<readonly [string, string]>; onChange: (value: string) => void; onAdd: () => void }) {
-  return <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><FormControl fullWidth><InputLabel>{props.title}</InputLabel><Select label={props.title} value={props.value} onChange={e => props.onChange(e.target.value)}>{props.options.map(([id, label]) => <MenuItem key={id} value={id}>{label}</MenuItem>)}</Select></FormControl><Button variant="outlined" onClick={props.onAdd}>Agregar</Button></Stack>
+  return <Stack className="line-adder" direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { xs: 'stretch', sm: 'center' } }}><FormControl fullWidth><InputLabel>{props.title}</InputLabel><Select label={props.title} value={props.value} onChange={e => props.onChange(e.target.value)}>{props.options.map(([id, label]) => <MenuItem key={id} value={id}>{label}</MenuItem>)}</Select></FormControl><Button variant="outlined" onClick={props.onAdd}>Agregar</Button></Stack>
 }
 
 function SummaryRow({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
