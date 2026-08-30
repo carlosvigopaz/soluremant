@@ -34,3 +34,28 @@ public sealed record ToolLineRequest(Guid ToolId, ToolCostMethod? CostMethod, de
 public sealed record OtherExpenseLineRequest(string Description, decimal Quantity, decimal UnitCost, string? Notes);
 
 public sealed record EstimateListItem(Guid Id, string EstimateNumber, int Revision, string Title, string Customer, EstimateStatus Status, decimal DirectCost, decimal FinalPrice, DateTimeOffset UpdatedAt);
+
+public sealed record EstimateDetailResponse(
+    Guid Id,
+    string EstimateNumber,
+    int Revision,
+    string Title,
+    string Customer,
+    EstimateStatus Status,
+    string? Description,
+    decimal LaborCost,
+    decimal TransportationCost,
+    decimal MaterialCost,
+    decimal ToolCost,
+    decimal OtherExpensesCost,
+    decimal DirectCost,
+    decimal OverheadAmount,
+    decimal CostBeforeProfit,
+    decimal ExpectedProfit,
+    decimal PreTaxSellingPrice,
+    decimal TaxAmount,
+    decimal FinalPrice,
+    IReadOnlyCollection<object> LaborLines,
+    IReadOnlyCollection<object> MaterialLines,
+    IReadOnlyCollection<object> ToolLines,
+    IReadOnlyCollection<object> OtherExpenseLines);

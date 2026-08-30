@@ -1,4 +1,7 @@
 var builder = DistributedApplication.CreateBuilder(args);
+var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".."));
+var keycloakImportPath = Path.Combine(repoRoot, "infrastructure", "keycloak");
+var frontendPath = Path.Combine(repoRoot, "src", "frontend", "soluremant-web");
 
 var postgres = builder.AddPostgres("postgres", port: 5432)
     .WithDataVolume()
@@ -9,7 +12,7 @@ var keycloak = builder.AddContainer("keycloak", "quay.io/keycloak/keycloak:26.4"
     .WithEnvironment("KEYCLOAK_ADMIN", "admin")
     .WithEnvironment("KEYCLOAK_ADMIN_PASSWORD", "admin")
     .WithEnvironment("KC_HTTP_PORT", "8080")
-    .WithBindMount("../../../../infrastructure/keycloak", "/opt/keycloak/data/import", isReadOnly: true)
+    .WithBindMount(keycloakImportPath, "/opt/keycloak/data/import", isReadOnly: true)
     .WithHttpEndpoint(port: 8080, targetPort: 8080, name: "http");
 
 var api = builder.AddProject<Projects.soluremant_Api>("api")
@@ -20,14 +23,15 @@ var api = builder.AddProject<Projects.soluremant_Api>("api")
     .WithEnvironment("Authentication__Audience", "soluremant-api")
     .WithEnvironment("Authentication__Mode", "DevelopmentBypass")
     .WithEnvironment("Database__AutoMigrate", "true")
-    .WithEnvironment("Database__SeedDevelopmentData", "true");
+    .WithEnvironment("Database__SeedDevelopmentData", "true")
+    .WithHttpEndpoint(port: 5286, env: "ASPNETCORE_HTTP_PORTS");
 
-builder.AddNpmApp("web", "../../../../src/frontend/soluremant-web", "dev")
+builder.AddExecutable("web", "cmd.exe", frontendPath, "/c", "npm", "run", "dev", "--", "--host", "127.0.0.1", "--port", "%PORT%", "--strictPort")
     .WithReference(api)
     .WaitFor(api)
-    .WithEnvironment("VITE_API_BASE_URL", "http://localhost:5000")
+    .WithEnvironment("VITE_API_BASE_URL", "https://localhost:7118")
     .WithEnvironment("VITE_AUTH_MODE", "development")
     .WithEnvironment("BROWSER", "none")
-    .WithHttpEndpoint(port: 5173, targetPort: 5173, env: "PORT");
+    .WithHttpEndpoint(port: 5173, env: "PORT");
 
 builder.Build().Run();

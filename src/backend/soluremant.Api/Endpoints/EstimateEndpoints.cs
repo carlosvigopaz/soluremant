@@ -21,19 +21,19 @@ public static class EstimateEndpoints
         return app;
     }
 
-    private static async Task<PagedResponse<EstimateListItem>> Search(string? search, EstimateStatus? status, int page, int pageSize, SoluremantDbContext db, CancellationToken ct)
+    private static async Task<PagedResponse<EstimateListItem>> Search(string? search, EstimateStatus? status, int? page, int? pageSize, SoluremantDbContext db, CancellationToken ct)
     {
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize <= 0 ? 20 : pageSize, 1, 100);
+        var pageValue = Math.Max(page ?? 1, 1);
+        var pageSizeValue = Math.Clamp((pageSize is null or <= 0) ? 20 : pageSize.Value, 1, 100);
         IQueryable<Estimate> query = db.Estimates.AsNoTracking().Include(x => x.Customer);
         if (!string.IsNullOrWhiteSpace(search)) query = query.Where(x => x.Title.Contains(search) || x.EstimateNumber.Contains(search) || x.Customer!.DisplayName.Contains(search));
         if (status.HasValue) query = query.Where(x => x.Status == status);
         var total = await query.CountAsync(ct);
         var items = await query.OrderByDescending(x => x.UpdatedAt)
-            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Skip((pageValue - 1) * pageSizeValue).Take(pageSizeValue)
             .Select(x => new EstimateListItem(x.Id, x.EstimateNumber, x.Revision, x.Title, x.Customer!.DisplayName, x.Status, x.DirectCost, x.FinalPrice, x.UpdatedAt))
             .ToListAsync(ct);
-        return new(items, page, pageSize, total);
+        return new(items, pageValue, pageSizeValue, total);
     }
 
     private static async Task<IResult> Get(Guid id, SoluremantDbContext db, CancellationToken ct)
@@ -46,7 +46,7 @@ public static class EstimateEndpoints
             .Include(x => x.ToolLines)
             .Include(x => x.OtherExpenseLines)
             .FirstOrDefaultAsync(x => x.Id == id, ct);
-        return estimate is null ? EndpointHelpers.NotFoundProblem("El presupuesto no existe.") : Results.Ok(estimate);
+        return estimate is null ? EndpointHelpers.NotFoundProblem("El presupuesto no existe.") : Results.Ok(ToDetailResponse(estimate));
     }
 
     private static async Task<IResult> PrintPreview(Guid id, SoluremantDbContext db, CancellationToken ct)
@@ -176,4 +176,61 @@ public static class EstimateEndpoints
         var count = await db.Estimates.CountAsync(x => x.EstimateNumber.StartsWith(prefix), ct) + 1;
         return $"{prefix}{count:000000}";
     }
+
+    private static EstimateDetailResponse ToDetailResponse(Estimate estimate) => new(
+        estimate.Id,
+        estimate.EstimateNumber,
+        estimate.Revision,
+        estimate.Title,
+        estimate.Customer?.DisplayName ?? "",
+        estimate.Status,
+        estimate.Description,
+        estimate.LaborCost,
+        estimate.TransportationCost,
+        estimate.MaterialCost,
+        estimate.ToolCost,
+        estimate.OtherExpensesCost,
+        estimate.DirectCost,
+        estimate.OverheadAmount,
+        estimate.CostBeforeProfit,
+        estimate.ExpectedProfit,
+        estimate.PreTaxSellingPrice,
+        estimate.TaxAmount,
+        estimate.FinalPrice,
+        estimate.LaborLines.Select(x => new
+        {
+            x.Id,
+            x.WorkerNameSnapshot,
+            x.SpecialtySnapshot,
+            x.Quantity,
+            x.CostRateSnapshot,
+            x.LaborCost,
+            x.TransportationCost
+        }).Cast<object>().ToList(),
+        estimate.MaterialLines.Select(x => new
+        {
+            x.Id,
+            x.NameSnapshot,
+            x.UnitSnapshot,
+            x.Quantity,
+            x.UnitCostSnapshot,
+            x.TotalCost
+        }).Cast<object>().ToList(),
+        estimate.ToolLines.Select(x => new
+        {
+            x.Id,
+            x.NameSnapshot,
+            x.Quantity,
+            x.UsageQuantity,
+            x.UsageRateSnapshot,
+            x.TotalCost
+        }).Cast<object>().ToList(),
+        estimate.OtherExpenseLines.Select(x => new
+        {
+            x.Id,
+            x.Description,
+            x.Quantity,
+            x.UnitCost,
+            x.TotalCost
+        }).Cast<object>().ToList());
 }

@@ -71,16 +71,16 @@ public static class CatalogEndpoints
         return new { activeProjects, draftEstimates, sentEstimates, recentEstimates = recent };
     }
 
-    private static async Task<PagedResponse<Customer>> ListCustomers(string? search, bool? active, int page, int pageSize, SoluremantDbContext db, CancellationToken ct)
+    private static async Task<PagedResponse<Customer>> ListCustomers(string? search, bool? active, int? page, int? pageSize, SoluremantDbContext db, CancellationToken ct)
     {
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize <= 0 ? 20 : pageSize, 1, 100);
+        var pageValue = Math.Max(page ?? 1, 1);
+        var pageSizeValue = Math.Clamp((pageSize is null or <= 0) ? 20 : pageSize.Value, 1, 100);
         var query = db.Customers.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search)) query = query.Where(x => x.DisplayName.Contains(search) || (x.DocumentNumber != null && x.DocumentNumber.Contains(search)));
         if (active.HasValue) query = query.Where(x => x.Active == active);
         var total = await query.CountAsync(ct);
-        var items = await query.OrderBy(x => x.DisplayName).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
-        return new(items, page, pageSize, total);
+        var items = await query.OrderBy(x => x.DisplayName).Skip((pageValue - 1) * pageSizeValue).Take(pageSizeValue).ToListAsync(ct);
+        return new(items, pageValue, pageSizeValue, total);
     }
 
     private static async Task<IResult> GetCustomer(Guid id, SoluremantDbContext db, CancellationToken ct) =>
@@ -103,16 +103,16 @@ public static class CatalogEndpoints
         return Results.Ok(customer);
     }
 
-    private static async Task<PagedResponse<Worker>> ListWorkers(string? search, bool? active, int page, int pageSize, SoluremantDbContext db, CancellationToken ct)
+    private static async Task<PagedResponse<Worker>> ListWorkers(string? search, bool? active, int? page, int? pageSize, SoluremantDbContext db, CancellationToken ct)
     {
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize <= 0 ? 20 : pageSize, 1, 100);
+        var pageValue = Math.Max(page ?? 1, 1);
+        var pageSizeValue = Math.Clamp((pageSize is null or <= 0) ? 20 : pageSize.Value, 1, 100);
         var query = db.Workers.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search)) query = query.Where(x => x.Name.Contains(search) || x.Specialty.Contains(search));
         if (active.HasValue) query = query.Where(x => x.Active == active);
         var total = await query.CountAsync(ct);
-        var items = await query.OrderBy(x => x.Name).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
-        return new(items, page, pageSize, total);
+        var items = await query.OrderBy(x => x.Name).Skip((pageValue - 1) * pageSizeValue).Take(pageSizeValue).ToListAsync(ct);
+        return new(items, pageValue, pageSizeValue, total);
     }
 
     private static async Task<IResult> GetWorker(Guid id, SoluremantDbContext db, CancellationToken ct) =>
@@ -135,16 +135,16 @@ public static class CatalogEndpoints
         return Results.Ok(item);
     }
 
-    private static async Task<PagedResponse<Material>> ListMaterials(string? search, bool? active, int page, int pageSize, SoluremantDbContext db, CancellationToken ct)
+    private static async Task<PagedResponse<Material>> ListMaterials(string? search, bool? active, int? page, int? pageSize, SoluremantDbContext db, CancellationToken ct)
     {
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize <= 0 ? 20 : pageSize, 1, 100);
+        var pageValue = Math.Max(page ?? 1, 1);
+        var pageSizeValue = Math.Clamp((pageSize is null or <= 0) ? 20 : pageSize.Value, 1, 100);
         var query = db.Materials.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search)) query = query.Where(x => x.Name.Contains(search) || x.UnitOfMeasure.Contains(search));
         if (active.HasValue) query = query.Where(x => x.Active == active);
         var total = await query.CountAsync(ct);
-        var items = await query.OrderBy(x => x.Name).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
-        return new(items, page, pageSize, total);
+        var items = await query.OrderBy(x => x.Name).Skip((pageValue - 1) * pageSizeValue).Take(pageSizeValue).ToListAsync(ct);
+        return new(items, pageValue, pageSizeValue, total);
     }
 
     private static async Task<IResult> GetMaterial(Guid id, SoluremantDbContext db, CancellationToken ct) =>
@@ -167,16 +167,16 @@ public static class CatalogEndpoints
         return Results.Ok(item);
     }
 
-    private static async Task<PagedResponse<DomainTool>> ListTools(string? search, bool? active, int page, int pageSize, SoluremantDbContext db, CancellationToken ct)
+    private static async Task<PagedResponse<DomainTool>> ListTools(string? search, bool? active, int? page, int? pageSize, SoluremantDbContext db, CancellationToken ct)
     {
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize <= 0 ? 20 : pageSize, 1, 100);
+        var pageValue = Math.Max(page ?? 1, 1);
+        var pageSizeValue = Math.Clamp((pageSize is null or <= 0) ? 20 : pageSize.Value, 1, 100);
         var query = db.Tools.AsNoTracking();
         if (!string.IsNullOrWhiteSpace(search)) query = query.Where(x => x.Name.Contains(search));
         if (active.HasValue) query = query.Where(x => x.Active == active);
         var total = await query.CountAsync(ct);
-        var items = await query.OrderBy(x => x.Name).Skip((page - 1) * pageSize).Take(pageSize).ToListAsync(ct);
-        return new(items, page, pageSize, total);
+        var items = await query.OrderBy(x => x.Name).Skip((pageValue - 1) * pageSizeValue).Take(pageSizeValue).ToListAsync(ct);
+        return new(items, pageValue, pageSizeValue, total);
     }
 
     private static async Task<IResult> GetTool(Guid id, SoluremantDbContext db, CancellationToken ct) =>
@@ -199,19 +199,19 @@ public static class CatalogEndpoints
         return Results.Ok(item);
     }
 
-    private static async Task<PagedResponse<object>> ListProjects(string? search, ProjectStatus? status, int page, int pageSize, SoluremantDbContext db, CancellationToken ct)
+    private static async Task<PagedResponse<object>> ListProjects(string? search, ProjectStatus? status, int? page, int? pageSize, SoluremantDbContext db, CancellationToken ct)
     {
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize <= 0 ? 20 : pageSize, 1, 100);
+        var pageValue = Math.Max(page ?? 1, 1);
+        var pageSizeValue = Math.Clamp((pageSize is null or <= 0) ? 20 : pageSize.Value, 1, 100);
         IQueryable<Project> query = db.Projects.AsNoTracking().Include(x => x.Customer);
         if (!string.IsNullOrWhiteSpace(search)) query = query.Where(x => x.Name.Contains(search) || x.ProjectNumber.Contains(search));
         if (status.HasValue) query = query.Where(x => x.Status == status);
         var total = await query.CountAsync(ct);
         var items = await query.OrderByDescending(x => x.CreatedAt)
-            .Skip((page - 1) * pageSize).Take(pageSize)
+            .Skip((pageValue - 1) * pageSizeValue).Take(pageSizeValue)
             .Select(x => new { x.Id, x.ProjectNumber, x.Name, Customer = x.Customer!.DisplayName, x.Status, x.PlannedStartDate, x.PlannedEndDate, x.Location })
             .ToListAsync<object>(ct);
-        return new(items, page, pageSize, total);
+        return new(items, pageValue, pageSizeValue, total);
     }
 
     private static async Task<IResult> GetProject(Guid id, SoluremantDbContext db, CancellationToken ct) =>
