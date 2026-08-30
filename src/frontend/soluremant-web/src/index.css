@@ -193,6 +193,15 @@ a {
   min-width: 680px;
 }
 
+.table-pagination {
+  border-top: 1px solid #e5e7eb;
+  margin-top: 8px;
+}
+
+.mobile-table-controls {
+  display: none;
+}
+
 .mobile-list {
   display: none !important;
 }
@@ -420,6 +429,18 @@ a {
     display: none;
   }
 
+  .mobile-table-controls {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+
+  .mobile-table-controls .MuiButton-root {
+    min-width: 72px;
+    min-height: 40px;
+  }
+
   .mobile-list {
     display: flex !important;
   }
@@ -477,6 +498,31 @@ a {
   .login-card {
     padding: 22px;
   }
+
+  .table-pagination {
+    overflow-x: auto;
+  }
+
+  .table-pagination .MuiTablePagination-toolbar {
+    align-items: center;
+    gap: 6px;
+    min-height: 46px;
+    padding: 0;
+  }
+
+  .table-pagination .MuiTablePagination-spacer {
+    display: none;
+  }
+
+  .table-pagination .MuiTablePagination-selectLabel,
+  .table-pagination .MuiTablePagination-displayedRows {
+    margin: 0;
+    font-size: 0.8rem;
+  }
+
+  .table-pagination .MuiTablePagination-actions {
+    margin-left: auto;
+  }
 }
 
 @media (max-width: 430px) {
@@ -490,6 +536,10 @@ a {
   .print-sheet {
     border-left: 0;
     border-right: 0;
+  }
+
+  .mobile-table-controls {
+    grid-template-columns: minmax(0, 1fr) auto;
   }
 }
 
@@ -518,6 +568,11 @@ a {
   }
 
   .mobile-list {
+    display: none !important;
+  }
+
+  .table-pagination,
+  .mobile-table-controls {
     display: none !important;
   }
 }

@@ -1,7 +1,7 @@
 import './index.css'
 import {
   Alert, AppBar, Box, Button, Chip, CircularProgress, Container, Divider, Drawer, FormControl, IconButton, InputLabel,
-  MenuItem, Paper, Select, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Toolbar,
+  MenuItem, Paper, Select, Stack, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Toolbar,
   Typography,
 } from '@mui/material'
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -42,6 +42,50 @@ export function calculatePreview(input: EstimatePreviewInput) {
   const taxAmount = round(preTaxSellingPrice * input.taxPercentage)
   const finalPrice = round(preTaxSellingPrice + taxAmount)
   return { directCost, overheadAmount, costBeforeProfit, expectedProfit, preTaxSellingPrice, taxAmount, finalPrice }
+}
+
+type SortDirection = 'asc' | 'desc'
+type SortValue = string | number | Date | null | undefined
+type TableColumn<TItem> = readonly [label: string, render: (item: TItem) => string, sortValue?: (item: TItem) => SortValue]
+
+function compareSortValues(left: SortValue, right: SortValue) {
+  const leftValue = left instanceof Date ? left.getTime() : left
+  const rightValue = right instanceof Date ? right.getTime() : right
+  if (typeof leftValue === 'number' && typeof rightValue === 'number') return leftValue - rightValue
+  return String(leftValue ?? '').localeCompare(String(rightValue ?? ''), 'es', { numeric: true, sensitivity: 'base' })
+}
+
+function useTableState<TItem>(items: TItem[], columns: ReadonlyArray<TableColumn<TItem>>, initialSortIndex = 0) {
+  const [sortIndex, setSortIndex] = useState(initialSortIndex)
+  const [sortDirection, setSortDirection] = useState<SortDirection>('asc')
+  const [page, setPage] = useState(0)
+  const [rowsPerPage, setRowsPerPage] = useState(5)
+  const activeSortIndex = Math.min(sortIndex, Math.max(columns.length - 1, 0))
+  const pageCount = Math.max(Math.ceil(items.length / rowsPerPage), 1)
+  const effectivePage = Math.min(page, pageCount - 1)
+  const sortedItems = useMemo(() => {
+    const column = columns[activeSortIndex]
+    if (!column) return items
+    return [...items].sort((left, right) => {
+      const leftValue = column[2]?.(left) ?? column[1](left)
+      const rightValue = column[2]?.(right) ?? column[1](right)
+      const result = compareSortValues(leftValue, rightValue)
+      return sortDirection === 'asc' ? result : -result
+    })
+  }, [activeSortIndex, columns, items, sortDirection])
+  const pagedItems = sortedItems.slice(effectivePage * rowsPerPage, effectivePage * rowsPerPage + rowsPerPage)
+
+  function sortBy(index: number) {
+    if (index === activeSortIndex) {
+      setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc')
+    } else {
+      setSortIndex(index)
+      setSortDirection('asc')
+    }
+    setPage(0)
+  }
+
+  return { activeSortIndex, effectivePage, pagedItems, rowsPerPage, setPage, setRowsPerPage, setSortIndex, setSortDirection, sortBy, sortDirection }
 }
 
 function AppShell() {
@@ -155,7 +199,7 @@ function Dashboard() {
   </Page>
 }
 
-function CatalogList<TItem extends { id: string }>(props: { title: string; queryKey: string; queryFn: () => Promise<{ items: TItem[] }>; columns: Array<[string, (item: TItem) => string]>; form: React.ReactNode }) {
+function CatalogList<TItem extends { id: string }>(props: { title: string; queryKey: string; queryFn: () => Promise<{ items: TItem[] }>; columns: Array<TableColumn<TItem>>; form: React.ReactNode }) {
   const query = useQuery({ queryKey: [props.queryKey], queryFn: props.queryFn })
   return <Page title={props.title}>
     <Stack direction={{ xs: 'column', lg: 'row' }} spacing={3} sx={{ alignItems: { xs: 'stretch', lg: 'flex-start' } }}>
@@ -181,7 +225,7 @@ function WorkersPage() {
   return <CatalogList<Worker> title={t.workers} queryKey="workers" queryFn={list.workers} columns={[
     ['Nombre', x => x.name],
     ['Especialidad', x => x.specialty],
-    ['Tarifa', x => `${currency.format(x.defaultHourlyCost)}/h ${currency.format(x.defaultDailyCost)}/dia`],
+    ['Tarifa', x => `${currency.format(x.defaultHourlyCost)}/h ${currency.format(x.defaultDailyCost)}/dia`, x => x.defaultDailyCost],
   ]} form={<WorkerForm />} />
 }
 
@@ -189,15 +233,15 @@ function MaterialsPage() {
   return <CatalogList<Material> title={t.materials} queryKey="materials" queryFn={list.materials} columns={[
     ['Nombre', x => x.name],
     ['Unidad', x => x.unitOfMeasure],
-    ['Costo', x => currency.format(x.defaultUnitCost)],
+    ['Costo', x => currency.format(x.defaultUnitCost), x => x.defaultUnitCost],
   ]} form={<MaterialForm />} />
 }
 
 function ToolsPage() {
   return <CatalogList<Tool> title={t.tools} queryKey="tools" queryFn={list.tools} columns={[
     ['Nombre', x => x.name],
-    ['Cantidad', x => String(x.quantityAvailable)],
-    ['Costo dia', x => currency.format(x.defaultDailyCost)],
+    ['Cantidad', x => String(x.quantityAvailable), x => x.quantityAvailable],
+    ['Costo dia', x => currency.format(x.defaultDailyCost), x => x.defaultDailyCost],
   ]} form={<ToolForm />} />
 }
 
@@ -365,7 +409,7 @@ function PrintableEstimate({ estimate }: { estimate: EstimateDetail }) {
     <Divider sx={{ my: 2 }} />
     <h2 className="print-title">{estimate.title}</h2>
     <Typography color="text.secondary">{estimate.customer}</Typography>
-    <DataTable items={[...estimate.laborLines.map(x => ({ d: x.workerNameSnapshot, q: x.quantity, u: 'servicio', a: x.laborCost + x.transportationCost })), ...estimate.materialLines.map(x => ({ d: x.nameSnapshot, q: x.quantity, u: x.unitSnapshot, a: x.totalCost })), ...estimate.toolLines.map(x => ({ d: x.nameSnapshot, q: x.usageQuantity, u: 'uso', a: x.totalCost })), ...estimate.otherExpenseLines.map(x => ({ d: x.description, q: x.quantity, u: 'servicio', a: x.totalCost }))]} columns={[['Descripcion', x => x.d], ['Cantidad', x => String(x.q)], ['Unidad', x => x.u], ['Importe', x => currency.format(x.a)]]} />
+    <DataTable items={[...estimate.laborLines.map(x => ({ d: x.workerNameSnapshot, q: x.quantity, u: 'servicio', a: x.laborCost + x.transportationCost })), ...estimate.materialLines.map(x => ({ d: x.nameSnapshot, q: x.quantity, u: x.unitSnapshot, a: x.totalCost })), ...estimate.toolLines.map(x => ({ d: x.nameSnapshot, q: x.usageQuantity, u: 'uso', a: x.totalCost })), ...estimate.otherExpenseLines.map(x => ({ d: x.description, q: x.quantity, u: 'servicio', a: x.totalCost }))]} columns={[['Descripcion', x => x.d], ['Cantidad', x => String(x.q), x => x.q], ['Unidad', x => x.u], ['Importe', x => currency.format(x.a), x => x.a]]} />
     <Box className="print-total"><Typography>Total</Typography><Typography variant="h4">{currency.format(estimate.finalPrice)}</Typography></Box>
   </Paper>
 }
@@ -419,14 +463,28 @@ function Page({ title, action, children }: { title: string; action?: React.React
   </Stack>
 }
 
-function DataTable<TItem>({ items, columns }: { items: TItem[]; columns: Array<[string, (item: TItem) => string]> }) {
+function DataTable<TItem>({ items, columns }: { items: TItem[]; columns: Array<TableColumn<TItem>> }) {
+  const table = useTableState(items, columns)
   if (!items.length) return <Typography color="text.secondary">{t.empty}</Typography>
   return <>
+    <MobileTableControls
+      columns={columns}
+      sortIndex={table.activeSortIndex}
+      sortDirection={table.sortDirection}
+      onSortIndex={index => table.sortBy(index)}
+      onToggleDirection={() => table.setSortDirection(table.sortDirection === 'asc' ? 'desc' : 'asc')}
+    />
     <Box className="table-wrap">
-      <Table size="small"><TableHead><TableRow>{columns.map(([label]) => <TableCell key={label}>{label}</TableCell>)}</TableRow></TableHead><TableBody>{items.map((item, index) => <TableRow key={index}>{columns.map(([label, render]) => <TableCell key={label}>{render(item)}</TableCell>)}</TableRow>)}</TableBody></Table>
+      <Table size="small"><TableHead><TableRow>{columns.map(([label], index) => (
+        <TableCell key={label} sortDirection={table.activeSortIndex === index ? table.sortDirection : false}>
+          <TableSortLabel active={table.activeSortIndex === index} direction={table.activeSortIndex === index ? table.sortDirection : 'asc'} onClick={() => table.sortBy(index)}>
+            {label}
+          </TableSortLabel>
+        </TableCell>
+      ))}</TableRow></TableHead><TableBody>{table.pagedItems.map((item, index) => <TableRow key={index}>{columns.map(([label, render]) => <TableCell key={label}>{render(item)}</TableCell>)}</TableRow>)}</TableBody></Table>
     </Box>
     <Stack className="mobile-list" spacing={1.25}>
-      {items.map((item, index) => (
+      {table.pagedItems.map((item, index) => (
         <Paper key={index} className="mobile-row">
           {columns.map(([label, render], columnIndex) => (
             <Box key={label} className={columnIndex === 0 ? 'mobile-row-main' : 'mobile-row-field'}>
@@ -437,17 +495,65 @@ function DataTable<TItem>({ items, columns }: { items: TItem[]; columns: Array<[
         </Paper>
       ))}
     </Stack>
+    <TablePagination
+      className="table-pagination"
+      component="div"
+      count={items.length}
+      page={table.effectivePage}
+      rowsPerPage={table.rowsPerPage}
+      rowsPerPageOptions={[5, 10, 25]}
+      labelRowsPerPage="Filas"
+      labelDisplayedRows={({ from, to, count }) => `${from}-${to} de ${count}`}
+      onPageChange={(_, page) => table.setPage(page)}
+      onRowsPerPageChange={event => {
+        table.setRowsPerPage(Number(event.target.value))
+        table.setPage(0)
+      }}
+    />
   </>
 }
 
+function MobileTableControls<TItem>(props: { columns: ReadonlyArray<TableColumn<TItem>>; sortIndex: number; sortDirection: SortDirection; onSortIndex: (index: number) => void; onToggleDirection: () => void }) {
+  return <Box className="mobile-table-controls">
+    <FormControl size="small" fullWidth>
+      <InputLabel>Ordenar</InputLabel>
+      <Select label="Ordenar" value={props.sortIndex} onChange={event => props.onSortIndex(Number(event.target.value))}>
+        {props.columns.map(([label], index) => <MenuItem key={label} value={index}>{label}</MenuItem>)}
+      </Select>
+    </FormControl>
+    <Button variant="outlined" onClick={props.onToggleDirection}>{props.sortDirection === 'asc' ? 'Asc' : 'Desc'}</Button>
+  </Box>
+}
+
 function EstimateTable({ estimates }: { estimates: EstimateListItem[] }) {
+  const columns: Array<TableColumn<EstimateListItem>> = [
+    ['Numero', x => x.estimateNumber],
+    [t.title, x => x.title],
+    [t.customer, x => x.customer],
+    [t.cost, x => currency.format(x.directCost), x => x.directCost],
+    [t.sale, x => currency.format(x.finalPrice), x => x.finalPrice],
+  ]
+  const table = useTableState(estimates, columns, 0)
   if (!estimates.length) return <Typography color="text.secondary">{t.empty}</Typography>
   return <>
+    <MobileTableControls
+      columns={columns}
+      sortIndex={table.activeSortIndex}
+      sortDirection={table.sortDirection}
+      onSortIndex={index => table.sortBy(index)}
+      onToggleDirection={() => table.setSortDirection(table.sortDirection === 'asc' ? 'desc' : 'asc')}
+    />
     <Box className="table-wrap">
-      <Table size="small"><TableHead><TableRow><TableCell>Numero</TableCell><TableCell>{t.title}</TableCell><TableCell>{t.customer}</TableCell><TableCell>{t.cost}</TableCell><TableCell>{t.sale}</TableCell><TableCell /></TableRow></TableHead><TableBody>{estimates.map(e => <TableRow key={e.id}><TableCell>{e.estimateNumber}</TableCell><TableCell>{e.title}</TableCell><TableCell>{e.customer}</TableCell><TableCell>{currency.format(e.directCost)}</TableCell><TableCell>{currency.format(e.finalPrice)}</TableCell><TableCell><Button component={NavLink} to={`/presupuestos/${e.id}`} size="small">Ver</Button></TableCell></TableRow>)}</TableBody></Table>
+      <Table size="small"><TableHead><TableRow>{columns.map(([label], index) => (
+        <TableCell key={label} sortDirection={table.activeSortIndex === index ? table.sortDirection : false}>
+          <TableSortLabel active={table.activeSortIndex === index} direction={table.activeSortIndex === index ? table.sortDirection : 'asc'} onClick={() => table.sortBy(index)}>
+            {label}
+          </TableSortLabel>
+        </TableCell>
+      ))}<TableCell /></TableRow></TableHead><TableBody>{table.pagedItems.map(e => <TableRow key={e.id}><TableCell>{e.estimateNumber}</TableCell><TableCell>{e.title}</TableCell><TableCell>{e.customer}</TableCell><TableCell>{currency.format(e.directCost)}</TableCell><TableCell>{currency.format(e.finalPrice)}</TableCell><TableCell><Button component={NavLink} to={`/presupuestos/${e.id}`} size="small">Ver</Button></TableCell></TableRow>)}</TableBody></Table>
     </Box>
     <Stack className="mobile-list" spacing={1.25}>
-      {estimates.map(e => (
+      {table.pagedItems.map(e => (
         <Paper key={e.id} className="mobile-row estimate-mobile-row">
           <Box className="mobile-row-main"><span>{e.estimateNumber}</span><strong>{e.title}</strong></Box>
           <Box className="mobile-row-field"><span>{t.customer}</span><strong>{e.customer}</strong></Box>
@@ -459,6 +565,21 @@ function EstimateTable({ estimates }: { estimates: EstimateListItem[] }) {
         </Paper>
       ))}
     </Stack>
+    <TablePagination
+      className="table-pagination"
+      component="div"
+      count={estimates.length}
+      page={table.effectivePage}
+      rowsPerPage={table.rowsPerPage}
+      rowsPerPageOptions={[5, 10, 25]}
+      labelRowsPerPage="Filas"
+      labelDisplayedRows={({ from, to, count }) => `${from}-${to} de ${count}`}
+      onPageChange={(_, page) => table.setPage(page)}
+      onRowsPerPageChange={event => {
+        table.setRowsPerPage(Number(event.target.value))
+        table.setPage(0)
+      }}
+    />
   </>
 }
 
