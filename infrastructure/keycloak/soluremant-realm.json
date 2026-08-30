@@ -1,0 +1,72 @@
+{
+  "realm": "soluremant",
+  "enabled": true,
+  "displayName": "Soluremant",
+  "roles": {
+    "realm": [
+      { "name": "Administrator", "description": "Full application administration" },
+      { "name": "Manager", "description": "Manage operational data and estimates" },
+      { "name": "Viewer", "description": "Read-only application access" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "soluremant-web",
+      "name": "Soluremant Web",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "http://localhost:5173/*",
+        "https://localhost:5173/*",
+        "https://*.example.com/*"
+      ],
+      "webOrigins": [
+        "http://localhost:5173",
+        "https://localhost:5173",
+        "+"
+      ],
+      "protocol": "openid-connect",
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    },
+    {
+      "clientId": "soluremant-api",
+      "name": "Soluremant API",
+      "enabled": true,
+      "bearerOnly": true,
+      "protocol": "openid-connect"
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "Soluremant",
+      "credentials": [{ "type": "password", "value": "admin123", "temporary": false }],
+      "realmRoles": ["Administrator", "Manager", "Viewer"]
+    },
+    {
+      "username": "manager",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Gestor",
+      "lastName": "Soluremant",
+      "credentials": [{ "type": "password", "value": "manager123", "temporary": false }],
+      "realmRoles": ["Manager", "Viewer"]
+    },
+    {
+      "username": "viewer",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Consulta",
+      "lastName": "Soluremant",
+      "credentials": [{ "type": "password", "value": "viewer123", "temporary": false }],
+      "realmRoles": ["Viewer"]
+    }
+  ]
+}

@@ -1,0 +1,6 @@
+@soluremant.Api_HostAddress = http://localhost:5286
+
+GET {{soluremant.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

@@ -1,0 +1,16 @@
+<Solution>
+  <Folder Name="/src/" />
+  <Folder Name="/src/backend/">
+    <Project Path="src/backend/soluremant.Api/soluremant.Api.csproj" />
+    <Project Path="src/backend/soluremant.AppHost/soluremant.AppHost.csproj" />
+    <Project Path="src/backend/soluremant.Application/soluremant.Application.csproj" />
+    <Project Path="src/backend/soluremant.Domain/soluremant.Domain.csproj" />
+    <Project Path="src/backend/soluremant.Infrastructure/soluremant.Infrastructure.csproj" />
+    <Project Path="src/backend/soluremant.ServiceDefaults/soluremant.ServiceDefaults.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/soluremant.Application.Tests/soluremant.Application.Tests.csproj" />
+    <Project Path="tests/soluremant.Domain.Tests/soluremant.Domain.Tests.csproj" />
+    <Project Path="tests/soluremant.IntegrationTests/soluremant.IntegrationTests.csproj" />
+  </Folder>
+</Solution>

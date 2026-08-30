@@ -1,0 +1,43 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+      - run: dotnet restore soluremant.slnx
+      - run: dotnet build soluremant.slnx --configuration Release --no-restore
+      - run: dotnet test soluremant.slnx --configuration Release --no-build
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: src/frontend/soluremant-web/package-lock.json
+      - run: npm ci
+        working-directory: src/frontend/soluremant-web
+      - run: npm run lint
+        working-directory: src/frontend/soluremant-web
+      - run: npm run test
+        working-directory: src/frontend/soluremant-web
+      - run: npm run build
+        working-directory: src/frontend/soluremant-web
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker compose config
+      - run: docker build -f src/backend/soluremant.Api/Dockerfile -t soluremant-api:ci .
+      - run: docker build -f src/frontend/soluremant-web/Dockerfile -t soluremant-web:ci .

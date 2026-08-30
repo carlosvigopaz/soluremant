@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-soluremant}
+      POSTGRES_USER: ${POSTGRES_USER:-soluremant}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-soluremant_dev_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-soluremant} -d ${POSTGRES_DB:-soluremant}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KEYCLOAK_ADMIN: ${KEYCLOAK_ADMIN:-admin}
+      KEYCLOAK_ADMIN_PASSWORD: ${KEYCLOAK_ADMIN_PASSWORD:-admin}
+    ports:
+      - "8080:8080"
+    volumes:
+      - ./infrastructure/keycloak:/opt/keycloak/data/import:ro
+
+  api:
+    build:
+      context: .
+      dockerfile: src/backend/soluremant.Api/Dockerfile
+    environment:
+      ASPNETCORE_URLS: http://+:8080
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-soluremant};Username=${POSTGRES_USER:-soluremant};Password=${POSTGRES_PASSWORD:-soluremant_dev_password}
+      Authentication__Mode: DevelopmentBypass
+      Authentication__Authority: http://keycloak:8080/realms/soluremant
+      Authentication__Audience: soluremant-api
+      Database__AutoMigrate: "true"
+      Database__SeedDevelopmentData: "true"
+      Cors__AllowedOrigins__0: http://localhost:5173
+    ports:
+      - "5000:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      keycloak:
+        condition: service_started
+
+  frontend:
+    build:
+      context: .
+      dockerfile: src/frontend/soluremant-web/Dockerfile
+      args:
+        VITE_API_BASE_URL: http://localhost:5000
+        VITE_AUTH_MODE: development
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
+
+volumes:
+  postgres-data:

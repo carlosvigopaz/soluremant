@@ -1,0 +1,22 @@
+{$APP_DOMAIN:localhost} {
+  encode zstd gzip
+  reverse_proxy frontend:80
+}
+
+{$API_DOMAIN:api.localhost} {
+  encode zstd gzip
+  handle /api/* {
+    reverse_proxy api:8080
+  }
+  handle /health {
+    reverse_proxy api:8080
+  }
+  handle /openapi/* {
+    reverse_proxy api:8080
+  }
+}
+
+{$AUTH_DOMAIN:auth.localhost} {
+  encode zstd gzip
+  reverse_proxy keycloak:8080
+}

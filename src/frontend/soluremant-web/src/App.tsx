@@ -1,0 +1,424 @@
+import './index.css'
+import {
+  Alert, AppBar, Box, Button, Chip, CircularProgress, Container, Divider, Drawer, FormControl, InputLabel,
+  MenuItem, Paper, Select, Stack, Table, TableBody, TableCell, TableHead, TableRow, TextField, Toolbar,
+  Typography,
+} from '@mui/material'
+import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { Calculator, FileText, Hammer, Home, LogOut, Package, Printer, Users, Wrench } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import { Controller, useForm } from 'react-hook-form'
+import { Navigate, NavLink, Route, BrowserRouter as Router, Routes, useNavigate, useParams } from 'react-router-dom'
+import { z } from 'zod'
+import { api, list, type Customer, type EstimateDetail, type EstimateListItem, type Material, type Tool, type Worker } from './api/client'
+import { AuthProvider, useAuth } from './auth/AuthProvider'
+import { currency, t } from './i18n/es-PE'
+
+const queryClient = new QueryClient()
+const drawerWidth = 248
+
+export type EstimatePreviewInput = {
+  laborCost: number
+  transportationCost: number
+  materialCost: number
+  toolCost: number
+  otherExpensesCost: number
+  overheadPercentage: number
+  fixedOverhead: number
+  profitPercentage: number
+  taxPercentage: number
+  pricingMethod: 1 | 2
+}
+
+export function calculatePreview(input: EstimatePreviewInput) {
+  const round = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100
+  const directCost = round(input.laborCost + input.transportationCost + input.materialCost + input.toolCost + input.otherExpensesCost)
+  const overheadAmount = round(input.fixedOverhead + directCost * input.overheadPercentage)
+  const costBeforeProfit = round(directCost + overheadAmount)
+  const preTaxSellingPrice = input.pricingMethod === 1
+    ? round(costBeforeProfit * (1 + input.profitPercentage))
+    : round(costBeforeProfit / (1 - input.profitPercentage))
+  const expectedProfit = round(preTaxSellingPrice - costBeforeProfit)
+  const taxAmount = round(preTaxSellingPrice * input.taxPercentage)
+  const finalPrice = round(preTaxSellingPrice + taxAmount)
+  return { directCost, overheadAmount, costBeforeProfit, expectedProfit, preTaxSellingPrice, taxAmount, finalPrice }
+}
+
+function AppShell() {
+  const auth = useAuth()
+  if (auth.loading) return <Box className="center"><CircularProgress /></Box>
+  if (!auth.authenticated) return <Login />
+
+  const links = [
+    [t.dashboard, '/', Home],
+    [t.customers, '/clientes', Users],
+    [t.workers, '/trabajadores', Hammer],
+    [t.materials, '/materiales', Package],
+    [t.tools, '/herramientas', Wrench],
+    [t.projects, '/proyectos', FileText],
+    [t.estimates, '/presupuestos', Calculator],
+  ] as const
+
+  return (
+    <Box className="layout">
+      <AppBar position="fixed" color="inherit" elevation={0} className="topbar">
+        <Toolbar>
+          <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: 800 }}>{t.appName}</Typography>
+          {!auth.roles.includes('Manager') && !auth.roles.includes('Administrator') && <Chip size="small" label={t.roleReadOnly} />}
+          <Button startIcon={<LogOut size={18} />} onClick={auth.logout}>{t.logout}</Button>
+        </Toolbar>
+      </AppBar>
+      <Drawer variant="permanent" sx={{ width: drawerWidth, '& .MuiDrawer-paper': { width: drawerWidth, boxSizing: 'border-box' } }}>
+        <Toolbar />
+        <Box className="brand-panel">
+          <div className="brand-mark">S</div>
+          <div>
+            <Typography sx={{ fontWeight: 800 }}>Soluremant</Typography>
+            <Typography variant="body2" color="text.secondary">Chorrillos, Lima</Typography>
+          </div>
+        </Box>
+        <Stack component="nav" sx={{ p: 1 }}>
+          {links.map(([label, href, Icon]) => (
+            <NavLink key={href} to={href} className={({ isActive }) => `nav-link ${isActive ? 'active' : ''}`}>
+              <Icon size={19} /> {label}
+            </NavLink>
+          ))}
+        </Stack>
+      </Drawer>
+      <Box component="main" className="content">
+        <Toolbar />
+        <Container maxWidth="xl" sx={{ py: 3 }}>
+          <Routes>
+            <Route path="/" element={<Dashboard />} />
+            <Route path="/clientes" element={<CustomersPage />} />
+            <Route path="/trabajadores" element={<WorkersPage />} />
+            <Route path="/materiales" element={<MaterialsPage />} />
+            <Route path="/herramientas" element={<ToolsPage />} />
+            <Route path="/proyectos" element={<ProjectsPage />} />
+            <Route path="/presupuestos" element={<EstimatesPage />} />
+            <Route path="/presupuestos/nuevo" element={<EstimateBuilder />} />
+            <Route path="/presupuestos/:id" element={<EstimateDetailPage />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </Container>
+      </Box>
+    </Box>
+  )
+}
+
+function Login() {
+  const auth = useAuth()
+  return (
+    <Box className="login-page">
+      <Paper className="login-card">
+        <div className="brand-mark large">S</div>
+        <Typography variant="h4" sx={{ fontWeight: 900 }}>{t.appName}</Typography>
+        <Typography color="text.secondary">Gestion de costos y presupuestos para servicios generales.</Typography>
+        <Button variant="contained" size="large" onClick={auth.login}>{t.login}</Button>
+      </Paper>
+    </Box>
+  )
+}
+
+function Dashboard() {
+  const dashboard = useQuery({ queryKey: ['dashboard'], queryFn: list.dashboard })
+  if (dashboard.isLoading) return <Page title={t.dashboard}><CircularProgress /></Page>
+  if (dashboard.isError || !dashboard.data) return <Page title={t.dashboard}><ErrorBox error={dashboard.error} /></Page>
+  return <Page title={t.dashboard}>
+    <Stack spacing={3}>
+      <Box className="metric-grid">
+        <Metric label="Proyectos activos" value={dashboard.data.activeProjects} />
+        <Metric label="Presupuestos borrador" value={dashboard.data.draftEstimates} />
+        <Metric label="Presupuestos enviados" value={dashboard.data.sentEstimates} />
+      </Box>
+      <Paper className="panel"><Typography variant="h6">Recientes</Typography><EstimateTable estimates={dashboard.data.recentEstimates} /></Paper>
+    </Stack>
+  </Page>
+}
+
+function CatalogList<TItem extends { id: string }>(props: { title: string; queryKey: string; queryFn: () => Promise<{ items: TItem[] }>; columns: Array<[string, (item: TItem) => string]>; form: React.ReactNode }) {
+  const query = useQuery({ queryKey: [props.queryKey], queryFn: props.queryFn })
+  return <Page title={props.title}>
+    <Stack direction={{ xs: 'column', lg: 'row' }} spacing={3} sx={{ alignItems: 'flex-start' }}>
+      <Paper className="panel list-panel">
+        {query.isLoading ? <CircularProgress /> : query.isError || !query.data ? <ErrorBox error={query.error} /> : (
+          <DataTable items={query.data.items} columns={props.columns} />
+        )}
+      </Paper>
+      {props.form}
+    </Stack>
+  </Page>
+}
+
+function CustomersPage() {
+  return <CatalogList<Customer> title={t.customers} queryKey="customers" queryFn={list.customers} columns={[
+    ['Nombre', x => x.displayName],
+    ['Documento', x => x.documentNumber ?? '-'],
+    ['Telefono', x => x.telephone ?? '-'],
+  ]} form={<CustomerForm />} />
+}
+
+function WorkersPage() {
+  return <CatalogList<Worker> title={t.workers} queryKey="workers" queryFn={list.workers} columns={[
+    ['Nombre', x => x.name],
+    ['Especialidad', x => x.specialty],
+    ['Tarifa', x => `${currency.format(x.defaultHourlyCost)}/h ${currency.format(x.defaultDailyCost)}/dia`],
+  ]} form={<WorkerForm />} />
+}
+
+function MaterialsPage() {
+  return <CatalogList<Material> title={t.materials} queryKey="materials" queryFn={list.materials} columns={[
+    ['Nombre', x => x.name],
+    ['Unidad', x => x.unitOfMeasure],
+    ['Costo', x => currency.format(x.defaultUnitCost)],
+  ]} form={<MaterialForm />} />
+}
+
+function ToolsPage() {
+  return <CatalogList<Tool> title={t.tools} queryKey="tools" queryFn={list.tools} columns={[
+    ['Nombre', x => x.name],
+    ['Cantidad', x => String(x.quantityAvailable)],
+    ['Costo dia', x => currency.format(x.defaultDailyCost)],
+  ]} form={<ToolForm />} />
+}
+
+function ProjectsPage() {
+  const query = useQuery({ queryKey: ['projects'], queryFn: list.projects })
+  return <Page title={t.projects}><Paper className="panel">{query.isLoading ? <CircularProgress /> : query.isError || !query.data ? <ErrorBox error={query.error} /> : (
+    <DataTable items={query.data.items} columns={[['Numero', x => x.projectNumber], ['Nombre', x => x.name], ['Cliente', x => x.customer], ['Ubicacion', x => x.location ?? '-']]} />
+  )}</Paper></Page>
+}
+
+function EstimatesPage() {
+  const query = useQuery({ queryKey: ['estimates'], queryFn: list.estimates })
+  return <Page title={t.estimates} action={<Button component={NavLink} to="/presupuestos/nuevo" variant="contained" startIcon={<Calculator size={18} />}>Nuevo</Button>}>
+    <Paper className="panel">{query.isLoading ? <CircularProgress /> : query.isError || !query.data ? <ErrorBox error={query.error} /> : <EstimateTable estimates={query.data.items} />}</Paper>
+  </Page>
+}
+
+const estimateSchema = z.object({
+  customerId: z.string().min(1),
+  title: z.string().min(3),
+  overheadPercentage: z.coerce.number().min(0),
+  fixedOverhead: z.coerce.number().min(0),
+  profitPercentage: z.coerce.number().min(0).max(99),
+  taxPercentage: z.coerce.number().min(0).max(100),
+  pricingMethod: z.coerce.number().pipe(z.union([z.literal(1), z.literal(2)])),
+})
+type EstimateForm = z.infer<typeof estimateSchema>
+
+function EstimateBuilder() {
+  const navigate = useNavigate()
+  const qc = useQueryClient()
+  const customers = useQuery({ queryKey: ['customers'], queryFn: list.customers })
+  const workers = useQuery({ queryKey: ['workers'], queryFn: list.workers })
+  const materials = useQuery({ queryKey: ['materials'], queryFn: list.materials })
+  const tools = useQuery({ queryKey: ['tools'], queryFn: list.tools })
+  const [laborWorkerId, setLaborWorkerId] = useState('')
+  const [materialId, setMaterialId] = useState('')
+  const [toolId, setToolId] = useState('')
+  const [laborLines, setLaborLines] = useState<Array<{ worker: Worker; quantity: number; transportQuantity: number }>>([])
+  const [materialLines, setMaterialLines] = useState<Array<{ material: Material; quantity: number }>>([])
+  const [toolLines, setToolLines] = useState<Array<{ tool: Tool; usageQuantity: number }>>([])
+  const [otherCost, setOtherCost] = useState(100)
+
+  const form = useForm<EstimateForm>({
+    defaultValues: { customerId: '', title: 'Presupuesto de mantenimiento', pricingMethod: 1, overheadPercentage: 5, fixedOverhead: 50, profitPercentage: 20, taxPercentage: 0 },
+  })
+  const values = form.watch()
+  const preview = useMemo(() => {
+    const laborCost = laborLines.reduce((s, x) => s + x.quantity * (x.worker.defaultPaymentBasis === 1 ? x.worker.defaultHourlyCost : x.worker.defaultDailyCost), 0)
+    const transportationCost = laborLines.reduce((s, x) => s + x.transportQuantity * x.worker.defaultTransportationFare, 0)
+    const materialCost = materialLines.reduce((s, x) => s + x.quantity * x.material.defaultUnitCost, 0)
+    const toolCost = toolLines.reduce((s, x) => s + x.usageQuantity * x.tool.defaultDailyCost, 0)
+    return calculatePreview({
+      laborCost, transportationCost, materialCost, toolCost, otherExpensesCost: otherCost,
+      fixedOverhead: Number(values.fixedOverhead) || 0,
+      overheadPercentage: (Number(values.overheadPercentage) || 0) / 100,
+      profitPercentage: (Number(values.profitPercentage) || 0) / 100,
+      taxPercentage: (Number(values.taxPercentage) || 0) / 100,
+      pricingMethod: values.pricingMethod,
+    })
+  }, [laborLines, materialLines, otherCost, toolLines, values.fixedOverhead, values.overheadPercentage, values.pricingMethod, values.profitPercentage, values.taxPercentage])
+
+  const mutation = useMutation({
+    mutationFn: (payload: EstimateForm) => api<EstimateDetail>('/api/v1/estimates', {
+      method: 'POST',
+      body: JSON.stringify({
+        customerId: payload.customerId,
+        projectId: null,
+        title: payload.title,
+        description: '',
+        validUntil: null,
+        pricingMethod: payload.pricingMethod,
+        profitPercentage: payload.profitPercentage / 100,
+        overheadPercentage: payload.overheadPercentage / 100,
+        fixedOverhead: payload.fixedOverhead,
+        taxPercentage: payload.taxPercentage / 100,
+        notesForCustomer: '',
+        internalNotes: '',
+        laborLines: laborLines.map(x => ({ workerId: x.worker.id, rateBasis: x.worker.defaultPaymentBasis, quantity: x.quantity, costRate: null, transportationMode: null, transportationUnitCost: null, transportationQuantity: x.transportQuantity, notes: '' })),
+        materialLines: materialLines.map(x => ({ materialId: x.material.id, quantity: x.quantity, unitCost: null, notes: '' })),
+        toolLines: toolLines.map(x => ({ toolId: x.tool.id, costMethod: null, quantity: 1, usageQuantity: x.usageQuantity, usageRate: null, notes: '' })),
+        otherExpenseLines: otherCost > 0 ? [{ description: 'Otros gastos', quantity: 1, unitCost: otherCost, notes: '' }] : [],
+      }),
+    }),
+    onSuccess: async (created) => {
+      await qc.invalidateQueries({ queryKey: ['estimates'] })
+      navigate(`/presupuestos/${created.id}`)
+    },
+  })
+
+  const busy = customers.isLoading || workers.isLoading || materials.isLoading || tools.isLoading
+  return <Page title={t.estimateBuilder}>
+    {busy ? <CircularProgress /> : (
+      <Box component="form" onSubmit={form.handleSubmit(data => {
+        const parsed = estimateSchema.safeParse(data)
+        if (parsed.success) mutation.mutate(parsed.data)
+      })} className="builder-grid">
+        <Paper className="panel">
+          <Stack spacing={2}>
+            <Controller name="customerId" control={form.control} render={({ field, fieldState }) => (
+              <FormControl error={!!fieldState.error}><InputLabel>{t.customer}</InputLabel><Select label={t.customer} {...field}>{customers.data?.items.map(c => <MenuItem key={c.id} value={c.id}>{c.displayName}</MenuItem>)}</Select></FormControl>
+            )} />
+            <TextField label={t.title} {...form.register('title')} error={!!form.formState.errors.title} helperText={form.formState.errors.title?.message} />
+            <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
+              <TextField label="% gastos" type="number" {...form.register('overheadPercentage')} />
+              <TextField label="Gasto fijo" type="number" {...form.register('fixedOverhead')} />
+              <TextField label="% ganancia" type="number" {...form.register('profitPercentage')} />
+              <TextField label="% impuesto" type="number" {...form.register('taxPercentage')} />
+            </Stack>
+            <Controller name="pricingMethod" control={form.control} render={({ field }) => (
+              <FormControl><InputLabel>Metodo</InputLabel><Select label="Metodo" {...field}><MenuItem value={1}>Markup</MenuItem><MenuItem value={2}>Margen objetivo</MenuItem></Select></FormControl>
+            )} />
+            <Divider />
+            <LineAdder title={t.labor} value={laborWorkerId} onChange={setLaborWorkerId} options={workers.data?.items.map(x => [x.id, `${x.name} - ${x.specialty}`] as const) ?? []} onAdd={() => {
+              const worker = workers.data?.items.find(x => x.id === laborWorkerId)
+              if (worker) setLaborLines([...laborLines, { worker, quantity: worker.defaultPaymentBasis === 1 ? 8 : 1, transportQuantity: 1 }])
+            }} />
+            <LineAdder title={t.materials} value={materialId} onChange={setMaterialId} options={materials.data?.items.map(x => [x.id, `${x.name} (${currency.format(x.defaultUnitCost)})`] as const) ?? []} onAdd={() => {
+              const material = materials.data?.items.find(x => x.id === materialId)
+              if (material) setMaterialLines([...materialLines, { material, quantity: 1 }])
+            }} />
+            <LineAdder title={t.tools} value={toolId} onChange={setToolId} options={tools.data?.items.map(x => [x.id, `${x.name} (${currency.format(x.defaultDailyCost)}/dia)`] as const) ?? []} onAdd={() => {
+              const tool = tools.data?.items.find(x => x.id === toolId)
+              if (tool) setToolLines([...toolLines, { tool, usageQuantity: 1 }])
+            }} />
+            <TextField label={t.other} type="number" value={otherCost} onChange={e => setOtherCost(Number(e.target.value))} />
+            {mutation.isError && <ErrorBox error={mutation.error} />}
+            <Button type="submit" variant="contained" size="large" disabled={mutation.isPending}>{t.create}</Button>
+          </Stack>
+        </Paper>
+        <EstimateSummary totals={preview} />
+      </Box>
+    )}
+  </Page>
+}
+
+function EstimateDetailPage() {
+  const { id } = useParams()
+  const query = useQuery({ queryKey: ['estimate', id], queryFn: () => list.estimate(id ?? ''), enabled: !!id })
+  return <Page title={t.estimates} action={<Button startIcon={<Printer size={18} />} onClick={() => window.print()}>{t.print}</Button>}>
+    {query.isLoading ? <CircularProgress /> : query.isError || !query.data ? <ErrorBox error={query.error} /> : <PrintableEstimate estimate={query.data} />}
+  </Page>
+}
+
+export function EstimateSummary({ totals }: { totals: ReturnType<typeof calculatePreview> }) {
+  return <Paper className="panel summary-panel">
+    <Typography variant="h6">{t.internalSummary}</Typography>
+    <SummaryRow label={t.directCost} value={totals.directCost} />
+    <SummaryRow label={t.overhead} value={totals.overheadAmount} />
+    <SummaryRow label={t.profit} value={totals.expectedProfit} />
+    <Divider />
+    <Typography variant="h6">{t.customerSummary}</Typography>
+    <SummaryRow label="Subtotal" value={totals.preTaxSellingPrice} />
+    <SummaryRow label={t.taxes} value={totals.taxAmount} />
+    <SummaryRow label={t.finalPrice} value={totals.finalPrice} strong />
+  </Paper>
+}
+
+function PrintableEstimate({ estimate }: { estimate: EstimateDetail }) {
+  return <Paper className="print-sheet">
+    <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <div><Typography variant="h4" sx={{ fontWeight: 900 }}>Soluremant</Typography><Typography>Servicios generales - Chorrillos, Lima</Typography></div>
+      <div><Typography variant="h6">{estimate.estimateNumber}</Typography><Typography>Revision {estimate.revision}</Typography></div>
+    </Stack>
+    <Divider sx={{ my: 2 }} />
+    <Typography variant="h5">{estimate.title}</Typography>
+    <Typography color="text.secondary">{estimate.customer}</Typography>
+    <DataTable items={[...estimate.laborLines.map(x => ({ d: x.workerNameSnapshot, q: x.quantity, u: 'servicio', a: x.laborCost + x.transportationCost })), ...estimate.materialLines.map(x => ({ d: x.nameSnapshot, q: x.quantity, u: x.unitSnapshot, a: x.totalCost })), ...estimate.toolLines.map(x => ({ d: x.nameSnapshot, q: x.usageQuantity, u: 'uso', a: x.totalCost })), ...estimate.otherExpenseLines.map(x => ({ d: x.description, q: x.quantity, u: 'servicio', a: x.totalCost }))]} columns={[['Descripcion', x => x.d], ['Cantidad', x => String(x.q)], ['Unidad', x => x.u], ['Importe', x => currency.format(x.a)]]} />
+    <Box className="print-total"><Typography>Total</Typography><Typography variant="h4">{currency.format(estimate.finalPrice)}</Typography></Box>
+  </Paper>
+}
+
+function CustomerForm() {
+  return <SimpleCreateForm queryKey="customers" path="/api/v1/customers" defaults={{ type: 2, displayName: '', documentNumber: '', email: '', telephone: '', address: '', notes: '' }} fields={['displayName', 'documentNumber', 'email', 'telephone', 'address']} labels={['Nombre', 'DNI/RUC', 'Email', 'Telefono', 'Direccion']} />
+}
+
+function WorkerForm() {
+  return <SimpleCreateForm queryKey="workers" path="/api/v1/workers" defaults={{ name: '', specialty: '', defaultPaymentBasis: 1, defaultHourlyCost: 25, defaultDailyCost: 150, defaultTransportationMode: 1, defaultTransportationFare: 8, telephone: '', notes: '' }} fields={['name', 'specialty', 'defaultHourlyCost', 'defaultDailyCost', 'defaultTransportationFare']} labels={['Nombre', 'Especialidad', 'Costo hora', 'Costo dia', 'Movilidad']} />
+}
+
+function MaterialForm() {
+  return <SimpleCreateForm queryKey="materials" path="/api/v1/materials" defaults={{ name: '', unitOfMeasure: 'unidad', defaultUnitCost: 0, description: '', preferredSupplier: '', notes: '' }} fields={['name', 'unitOfMeasure', 'defaultUnitCost']} labels={['Nombre', 'Unidad', 'Costo unitario']} />
+}
+
+function ToolForm() {
+  return <SimpleCreateForm queryKey="tools" path="/api/v1/tools" defaults={{ name: '', ownershipType: 1, defaultCostMethod: 2, defaultHourlyCost: 0, defaultDailyCost: 0, defaultFixedCost: 0, quantityAvailable: 1, description: '', purchaseCost: 0, notes: '' }} fields={['name', 'defaultDailyCost', 'quantityAvailable']} labels={['Nombre', 'Costo por dia', 'Cantidad']} />
+}
+
+type FormValue = string | number
+function SimpleCreateForm<TPayload extends Record<string, FormValue>>(props: { queryKey: string; path: string; defaults: TPayload; fields: Array<keyof TPayload>; labels: string[] }) {
+  const qc = useQueryClient()
+  const [payload, setPayload] = useState<TPayload>(props.defaults)
+  const mutation = useMutation({
+    mutationFn: () => api(props.path, { method: 'POST', body: JSON.stringify(payload) }),
+    onSuccess: async () => {
+      setPayload(props.defaults)
+      await qc.invalidateQueries({ queryKey: [props.queryKey] })
+    },
+  })
+  return <Paper className="panel form-panel">
+    <Typography variant="h6">{t.create}</Typography>
+    <Stack spacing={2}>
+      {props.fields.map((field, index) => (
+        <TextField key={String(field)} label={props.labels[index]} value={payload[field]} type={typeof payload[field] === 'number' ? 'number' : 'text'} onChange={e => setPayload({ ...payload, [field]: typeof payload[field] === 'number' ? Number(e.target.value) : e.target.value })} />
+      ))}
+      {mutation.isError && <ErrorBox error={mutation.error} />}
+      <Button variant="contained" onClick={() => mutation.mutate()} disabled={mutation.isPending}>{t.save}</Button>
+    </Stack>
+  </Paper>
+}
+
+function Page({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
+  return <Stack spacing={3}><Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}><Typography variant="h4" sx={{ fontWeight: 900 }}>{title}</Typography>{action}</Stack>{children}</Stack>
+}
+
+function DataTable<TItem>({ items, columns }: { items: TItem[]; columns: Array<[string, (item: TItem) => string]> }) {
+  if (!items.length) return <Typography color="text.secondary">{t.empty}</Typography>
+  return <Table size="small"><TableHead><TableRow>{columns.map(([label]) => <TableCell key={label}>{label}</TableCell>)}</TableRow></TableHead><TableBody>{items.map((item, index) => <TableRow key={index}>{columns.map(([label, render]) => <TableCell key={label}>{render(item)}</TableCell>)}</TableRow>)}</TableBody></Table>
+}
+
+function EstimateTable({ estimates }: { estimates: EstimateListItem[] }) {
+  return <Table size="small"><TableHead><TableRow><TableCell>Numero</TableCell><TableCell>{t.title}</TableCell><TableCell>{t.customer}</TableCell><TableCell>{t.cost}</TableCell><TableCell>{t.sale}</TableCell><TableCell /></TableRow></TableHead><TableBody>{estimates.map(e => <TableRow key={e.id}><TableCell>{e.estimateNumber}</TableCell><TableCell>{e.title}</TableCell><TableCell>{e.customer}</TableCell><TableCell>{currency.format(e.directCost)}</TableCell><TableCell>{currency.format(e.finalPrice)}</TableCell><TableCell><Button component={NavLink} to={`/presupuestos/${e.id}`} size="small">Ver</Button></TableCell></TableRow>)}</TableBody></Table>
+}
+
+function LineAdder(props: { title: string; value: string; options: ReadonlyArray<readonly [string, string]>; onChange: (value: string) => void; onAdd: () => void }) {
+  return <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}><FormControl fullWidth><InputLabel>{props.title}</InputLabel><Select label={props.title} value={props.value} onChange={e => props.onChange(e.target.value)}>{props.options.map(([id, label]) => <MenuItem key={id} value={id}>{label}</MenuItem>)}</Select></FormControl><Button variant="outlined" onClick={props.onAdd}>Agregar</Button></Stack>
+}
+
+function SummaryRow({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
+  return <Box className={`summary-row ${strong ? 'strong' : ''}`}><span>{label}</span><span>{currency.format(value)}</span></Box>
+}
+
+function Metric({ label, value }: { label: string; value: number }) {
+  return <Paper className="metric"><Typography color="text.secondary">{label}</Typography><Typography variant="h3" sx={{ fontWeight: 900 }}>{value}</Typography></Paper>
+}
+
+function ErrorBox({ error }: { error: unknown }) {
+  return <Alert severity="error">{error instanceof Error ? error.message : t.networkError}</Alert>
+}
+
+export default function App() {
+  return <QueryClientProvider client={queryClient}><AuthProvider><Router><AppShell /></Router></AuthProvider></QueryClientProvider>
+}
