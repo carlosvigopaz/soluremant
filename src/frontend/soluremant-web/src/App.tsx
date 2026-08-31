@@ -104,6 +104,7 @@ function AppShell() {
   const [mobileNavOpen, setMobileNavOpen] = useState(false)
   if (auth.loading) return <Box className="center"><CircularProgress /></Box>
   if (!auth.authenticated) return <Login />
+  if (!auth.roles.some(role => role === 'Administrator' || role === 'Manager' || role === 'Viewer')) return <PendingAccess />
 
   const links = [
     [t.dashboard, '/', Home],
@@ -180,6 +181,20 @@ function AppShell() {
   )
 }
 
+function PendingAccess() {
+  const auth = useAuth()
+  return (
+    <Box className="login-page">
+      <Paper className="login-card">
+        <div className="brand-mark large">S</div>
+        <Typography variant="h4" sx={{ fontWeight: 900 }}>{t.appName}</Typography>
+        <Alert severity="warning">Tu cuenta fue registrada, pero aun no tiene permisos en Soluremant. Un administrador debe asignarte un rol.</Alert>
+        <Button className="logout-button" startIcon={<LogOut size={18} />} onClick={auth.logout}>{t.logout}</Button>
+      </Paper>
+    </Box>
+  )
+}
+
 function Login() {
   const auth = useAuth()
   return (
@@ -188,6 +203,7 @@ function Login() {
         <div className="brand-mark large">S</div>
         <Typography variant="h4" sx={{ fontWeight: 900 }}>{t.appName}</Typography>
         <Typography color="text.secondary">Gestion de costos y presupuestos para servicios generales.</Typography>
+        {auth.error && <Alert severity="error">{auth.error}</Alert>}
         <Button variant="contained" size="large" onClick={auth.login}>{t.login}</Button>
       </Paper>
     </Box>

@@ -107,7 +107,7 @@ docker compose --env-file secrets/oracle-production.env -f docker-compose.produc
 
 Images used are official multi-architecture images suitable for x64 and ARM64, including OCI Ampere A1: `mcr.microsoft.com/dotnet/*:10.0-alpine`, `node:22-alpine`, `nginx:1.29-alpine`, `postgres:18-alpine`, `quay.io/keycloak/keycloak:26.4`, and `caddy:2.10-alpine`.
 
-Production Keycloak import uses `secrets/keycloak/soluremant-realm.json`, generated from `infrastructure/keycloak/soluremant-realm.production.template.json`. The `secrets/` directory is ignored by git.
+Production Keycloak import uses `secrets/keycloak/soluremant-realm.json`, generated from `infrastructure/keycloak-templates/soluremant-realm.production.template.json`. The `secrets/` directory is ignored by git.
 
 ## OCI Always Free Deployment
 
@@ -140,6 +140,11 @@ DNS records and OCI account provisioning require your cloud/DNS credentials.
 ## Security Notes
 
 The backend enforces role policies. Viewer can read; Manager and Administrator can write; only Administrator can change application settings. Frontend controls are convenience only. Production must use HTTPS, strong secrets, production Keycloak hostnames, restrictive CORS, and no development bypass mode.
+
+Keycloak documentation:
+
+- `docs/keycloak-primer.md`
+- `docs/keycloak-development-production.md`
 
 ## Alternative Hosting Later
 

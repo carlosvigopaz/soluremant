@@ -2,6 +2,10 @@ var builder = DistributedApplication.CreateBuilder(args);
 var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".."));
 var keycloakImportPath = Path.Combine(repoRoot, "infrastructure", "keycloak");
 var frontendPath = Path.Combine(repoRoot, "src", "frontend", "soluremant-web");
+var useKeycloakAuth = string.Equals(
+    Environment.GetEnvironmentVariable("SOLUREMANT_USE_KEYCLOAK_AUTH"),
+    "true",
+    StringComparison.OrdinalIgnoreCase);
 
 var postgres = builder.AddPostgres("postgres", port: 5432)
     .WithDataVolume()
@@ -21,7 +25,7 @@ var api = builder.AddProject<Projects.soluremant_Api>("api")
     .WaitFor(keycloak)
     .WithEnvironment("Authentication__Authority", "http://localhost:8080/realms/soluremant")
     .WithEnvironment("Authentication__Audience", "soluremant-api")
-    .WithEnvironment("Authentication__Mode", "DevelopmentBypass")
+    .WithEnvironment("Authentication__Mode", useKeycloakAuth ? "Keycloak" : "DevelopmentBypass")
     .WithEnvironment("Database__AutoMigrate", "true")
     .WithEnvironment("Database__SeedDevelopmentData", "true")
     .WithHttpEndpoint(port: 5286, env: "ASPNETCORE_HTTP_PORTS");
@@ -30,7 +34,10 @@ builder.AddExecutable("web", "cmd.exe", frontendPath, "/c", "npm", "run", "dev",
     .WithReference(api)
     .WaitFor(api)
     .WithEnvironment("VITE_API_BASE_URL", "https://localhost:7118")
-    .WithEnvironment("VITE_AUTH_MODE", "development")
+    .WithEnvironment("VITE_AUTH_MODE", useKeycloakAuth ? "keycloak" : "development")
+    .WithEnvironment("VITE_KEYCLOAK_URL", "http://localhost:8080")
+    .WithEnvironment("VITE_KEYCLOAK_REALM", "soluremant")
+    .WithEnvironment("VITE_KEYCLOAK_CLIENT_ID", "soluremant-web")
     .WithEnvironment("BROWSER", "none")
     .WithHttpEndpoint(port: 5173, env: "PORT");
 
