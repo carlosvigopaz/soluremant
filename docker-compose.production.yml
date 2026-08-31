@@ -2,13 +2,20 @@ services:
   postgres:
     image: postgres:18-alpine
     environment:
-      POSTGRES_DB: ${POSTGRES_DB}
-      POSTGRES_USER: ${POSTGRES_USER}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: postgres
+      POSTGRES_USER: ${POSTGRES_ADMIN_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD}
+      SOLUREMANT_DB_NAME: ${SOLUREMANT_DB_NAME}
+      SOLUREMANT_DB_USERNAME: ${SOLUREMANT_DB_USERNAME}
+      SOLUREMANT_DB_PASSWORD: ${SOLUREMANT_DB_PASSWORD}
+      KEYCLOAK_DB_NAME: ${KEYCLOAK_DB_NAME}
+      KEYCLOAK_DB_USERNAME: ${KEYCLOAK_DB_USERNAME}
+      KEYCLOAK_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
     volumes:
-      - postgres-data:/var/lib/postgresql/data
+      - postgres-data:/var/lib/postgresql
+      - ./infrastructure/postgres/init-databases.sh:/docker-entrypoint-initdb.d/10-init-databases.sh:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_ADMIN_USER} -d postgres"]
       interval: 10s
       timeout: 5s
       retries: 5
@@ -22,9 +29,9 @@ services:
       KC_HOSTNAME: ${AUTH_DOMAIN}
       KC_HTTP_ENABLED: "true"
       KC_DB: postgres
-      KC_DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
-      KC_DB_USERNAME: ${POSTGRES_USER}
-      KC_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      KC_DB_URL: jdbc:postgresql://postgres:5432/${KEYCLOAK_DB_NAME}
+      KC_DB_USERNAME: ${KEYCLOAK_DB_USERNAME}
+      KC_DB_PASSWORD: ${KEYCLOAK_DB_PASSWORD}
     volumes:
       - ./secrets/keycloak:/opt/keycloak/data/import:ro
     depends_on:
@@ -38,7 +45,7 @@ services:
     environment:
       ASPNETCORE_URLS: http://+:8080
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${SOLUREMANT_DB_NAME};Username=${SOLUREMANT_DB_USERNAME};Password=${SOLUREMANT_DB_PASSWORD}
       Authentication__Authority: https://${AUTH_DOMAIN}/realms/soluremant
       Authentication__Audience: soluremant-api
       Database__AutoMigrate: "false"
@@ -57,7 +64,7 @@ services:
     command: ["dotnet", "soluremant.Api.dll", "--migrate-only", "--Database:AutoMigrate=true", "--Database:SeedDevelopmentData=false"]
     environment:
       ASPNETCORE_ENVIRONMENT: Production
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB};Username=${POSTGRES_USER};Password=${POSTGRES_PASSWORD}
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${SOLUREMANT_DB_NAME};Username=${SOLUREMANT_DB_USERNAME};Password=${SOLUREMANT_DB_PASSWORD}
       Authentication__Authority: https://${AUTH_DOMAIN}/realms/soluremant
       Authentication__Audience: soluremant-api
     depends_on:

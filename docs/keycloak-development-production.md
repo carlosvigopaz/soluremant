@@ -167,6 +167,14 @@ secrets/oracle-production.env
 Relevant variables:
 
 ```text
+POSTGRES_ADMIN_USER
+POSTGRES_ADMIN_PASSWORD
+SOLUREMANT_DB_NAME
+SOLUREMANT_DB_USERNAME
+SOLUREMANT_DB_PASSWORD
+KEYCLOAK_DB_NAME
+KEYCLOAK_DB_USERNAME
+KEYCLOAK_DB_PASSWORD
 KEYCLOAK_ADMIN
 KEYCLOAK_ADMIN_PASSWORD
 SOLUREMANT_ADMIN_USERNAME
@@ -179,6 +187,17 @@ APP_DOMAIN
 API_DOMAIN
 AUTH_DOMAIN
 ```
+
+The production Docker Compose setup uses one PostgreSQL container but two separate databases:
+
+```text
+SOLUREMANT_DB_NAME  .NET API data
+KEYCLOAK_DB_NAME    Keycloak users, roles, sessions, and identity providers
+```
+
+The databases also use separate usernames and passwords. This keeps application migrations away from Keycloak tables and keeps Keycloak schema upgrades away from application tables.
+
+The production Postgres initialization script runs only when the `postgres-data` Docker volume is first created. If the volume already exists, changing these environment variables will not automatically create new databases inside that existing volume.
 
 Do not commit this file.
 

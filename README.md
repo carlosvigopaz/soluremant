@@ -107,7 +107,7 @@ docker compose --env-file secrets/oracle-production.env -f docker-compose.produc
 
 Images used are official multi-architecture images suitable for x64 and ARM64, including OCI Ampere A1: `mcr.microsoft.com/dotnet/*:10.0-alpine`, `node:22-alpine`, `nginx:1.29-alpine`, `postgres:18-alpine`, `quay.io/keycloak/keycloak:26.4`, and `caddy:2.10-alpine`.
 
-Production Keycloak import uses `secrets/keycloak/soluremant-realm.json`, generated from `infrastructure/keycloak-templates/soluremant-realm.production.template.json`. The `secrets/` directory is ignored by git.
+Production uses one PostgreSQL container with two separate databases: `SOLUREMANT_DB_NAME` for the .NET API and `KEYCLOAK_DB_NAME` for Keycloak. Production Keycloak import uses `secrets/keycloak/soluremant-realm.json`, generated from `infrastructure/keycloak-templates/soluremant-realm.production.template.json`. The `secrets/` directory is ignored by git.
 
 ## OCI Always Free Deployment
 
@@ -128,7 +128,9 @@ DNS records and OCI account provisioning require your cloud/DNS credentials.
 
 ## Environment Variables
 
-- `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`
+- `POSTGRES_ADMIN_USER`, `POSTGRES_ADMIN_PASSWORD`
+- `SOLUREMANT_DB_NAME`, `SOLUREMANT_DB_USERNAME`, `SOLUREMANT_DB_PASSWORD`
+- `KEYCLOAK_DB_NAME`, `KEYCLOAK_DB_USERNAME`, `KEYCLOAK_DB_PASSWORD`
 - `KEYCLOAK_ADMIN`, `KEYCLOAK_ADMIN_PASSWORD`
 - `APP_DOMAIN`, `API_DOMAIN`, `AUTH_DOMAIN`
 - `Authentication__Authority`, `Authentication__Audience`

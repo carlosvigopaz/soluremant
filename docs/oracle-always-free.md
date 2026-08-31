@@ -116,6 +116,14 @@ cd soluremant
 Create `secrets/oracle-production.env` from the local copy generated on the development machine, then replace the placeholder domains with your real DNS names:
 
 ```text
+POSTGRES_ADMIN_USER=postgres
+POSTGRES_ADMIN_PASSWORD=<strong-admin-password>
+SOLUREMANT_DB_NAME=soluremant_app
+SOLUREMANT_DB_USERNAME=soluremant_app
+SOLUREMANT_DB_PASSWORD=<strong-app-db-password>
+KEYCLOAK_DB_NAME=keycloak
+KEYCLOAK_DB_USERNAME=keycloak
+KEYCLOAK_DB_PASSWORD=<strong-keycloak-db-password>
 APP_DOMAIN=soluremant.example.com
 API_DOMAIN=api.soluremant.example.com
 AUTH_DOMAIN=auth.soluremant.example.com
@@ -153,4 +161,23 @@ https://soluremant.example.com
 
 ## Notes
 
+Production uses one PostgreSQL container with two separate databases:
+
+```text
+soluremant_app  used by the .NET API
+keycloak        used by Keycloak
+```
+
+Each database has its own username and password. The Postgres admin user exists only to initialize and operate the server.
+
+The database initialization script runs only when the `postgres-data` Docker volume is created for the first time. If you previously started production with the old single-database layout and there is no real data yet, remove the old volume before redeploying:
+
+```bash
+docker compose --env-file secrets/oracle-production.env -f docker-compose.production.yml down -v
+```
+
+If real production data already exists, do not use `down -v`. Back up the database first and migrate deliberately.
+
 Keycloak imports the realm on first startup. If you start Keycloak once with wrong domains or wrong initial passwords, fix it in the Keycloak admin console or remove the database volume and redeploy before adding real data.
+
+Do not run `docker compose down -v` against production unless you have a verified backup and intentionally want to delete the PostgreSQL and Caddy volumes. That command deletes application data and Keycloak users.
