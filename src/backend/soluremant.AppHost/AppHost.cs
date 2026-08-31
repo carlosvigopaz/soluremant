@@ -1,12 +1,15 @@
 var builder = DistributedApplication.CreateBuilder(args);
 var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".."));
 var keycloakImportPath = Path.Combine(repoRoot, "infrastructure", "keycloak");
+var keycloakDataPath = Path.Combine(repoRoot, "secrets", "keycloak-dev-data");
 var frontendPath = Path.Combine(repoRoot, "src", "frontend", "soluremant-web");
 var configureKeycloakScript = Path.Combine(repoRoot, "scripts", "configure-keycloak-dev-auth.ps1");
 var useKeycloakAuth = string.Equals(
     Environment.GetEnvironmentVariable("SOLUREMANT_USE_KEYCLOAK_AUTH"),
     "true",
     StringComparison.OrdinalIgnoreCase);
+
+Directory.CreateDirectory(keycloakDataPath);
 
 var postgres = builder.AddPostgres("postgres", port: 5432)
     .WithDataVolume()
@@ -17,6 +20,7 @@ var keycloak = builder.AddContainer("keycloak", "quay.io/keycloak/keycloak:26.4"
     .WithEnvironment("KEYCLOAK_ADMIN", "admin")
     .WithEnvironment("KEYCLOAK_ADMIN_PASSWORD", "admin")
     .WithEnvironment("KC_HTTP_PORT", "8080")
+    .WithBindMount(keycloakDataPath, "/opt/keycloak/data")
     .WithBindMount(keycloakImportPath, "/opt/keycloak/data/import", isReadOnly: true)
     .WithHttpEndpoint(port: 8080, targetPort: 8080, name: "http");
 

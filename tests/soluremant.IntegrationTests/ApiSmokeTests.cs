@@ -23,13 +23,19 @@ public sealed class ApiSmokeTests
     }
 
     [Fact]
-    public async Task Viewer_CannotCreateCustomer()
+    public async Task Viewer_CannotCreateUpdateOrDeleteCustomer()
     {
         await using var app = new TestApiFactory();
+        using var scope = app.Services.CreateScope();
+        var db = scope.ServiceProvider.GetRequiredService<SoluremantDbContext>();
+        var customer = new soluremant.Domain.Entities.Customer(soluremant.Domain.Entities.CustomerType.Company, "Empresa Original", "20111111111", null, null, null, null);
+        db.Customers.Add(customer);
+        await db.SaveChangesAsync();
+
         var client = app.CreateClient();
         client.DefaultRequestHeaders.Add("X-Test-Roles", "Viewer");
 
-        var response = await client.PostAsJsonAsync("/api/v1/customers", new
+        var createResponse = await client.PostAsJsonAsync("/api/v1/customers", new
         {
             type = 2,
             displayName = "Empresa",
@@ -39,8 +45,21 @@ public sealed class ApiSmokeTests
             address = "Lima",
             notes = ""
         });
+        var updateResponse = await client.PutAsJsonAsync($"/api/v1/customers/{customer.Id}", new
+        {
+            type = 2,
+            displayName = "Empresa Editada",
+            documentNumber = "20222222222",
+            email = "edit@example.test",
+            telephone = "999",
+            address = "Lima",
+            notes = ""
+        });
+        var deleteResponse = await client.DeleteAsync($"/api/v1/customers/{customer.Id}");
 
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, createResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, updateResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, deleteResponse.StatusCode);
     }
 
     [Fact]

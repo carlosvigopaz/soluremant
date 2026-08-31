@@ -59,6 +59,10 @@ type EntityEditorConfig<TItem extends { id: string }, TPayload extends Record<st
   toRequest?: (payload: TPayload) => unknown
 }
 
+export function canManage(roles: string[]) {
+  return roles.includes('Administrator') || roles.includes('Manager')
+}
+
 function compareSortValues(left: SortValue, right: SortValue) {
   const leftValue = left instanceof Date ? left.getTime() : left
   const rightValue = right instanceof Date ? right.getTime() : right
@@ -171,7 +175,7 @@ function AppShell() {
             <Route path="/herramientas" element={<ToolsPage />} />
             <Route path="/proyectos" element={<ProjectsPage />} />
             <Route path="/presupuestos" element={<EstimatesPage />} />
-            <Route path="/presupuestos/nuevo" element={<EstimateBuilder />} />
+            <Route path="/presupuestos/nuevo" element={canManage(auth.roles) ? <EstimateBuilder /> : <ForbiddenAccess />} />
             <Route path="/presupuestos/:id" element={<EstimateDetailPage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
@@ -193,6 +197,12 @@ function PendingAccess() {
       </Paper>
     </Box>
   )
+}
+
+function ForbiddenAccess() {
+  return <Page title="Acceso restringido">
+    <Alert severity="warning">Tu rol actual permite consultar informacion, pero no crear, editar ni eliminar registros.</Alert>
+  </Page>
 }
 
 function Login() {
@@ -227,33 +237,35 @@ function Dashboard() {
 }
 
 function CatalogList<TItem extends { id: string }, TPayload extends Record<string, FormValue>>(props: { title: string; queryKey: string; queryFn: () => Promise<{ items: TItem[] }>; columns: Array<TableColumn<TItem>>; editor: EntityEditorConfig<TItem, TPayload> }) {
+  const auth = useAuth()
   const query = useQuery({ queryKey: [props.queryKey], queryFn: props.queryFn })
   const qc = useQueryClient()
   const [dialog, setDialog] = useState<{ mode: EntityDialogMode; item?: TItem } | null>(null)
+  const userCanManage = canManage(auth.roles)
   const deleteMutation = useMutation({
     mutationFn: (item: TItem) => api<void>(`${props.editor.path}/${item.id}`, { method: 'DELETE' }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: [props.queryKey] })
     },
   })
-  return <Page title={props.title} action={<Button variant="contained" startIcon={<Plus size={18} />} onClick={() => setDialog({ mode: 'new' })}>Nuevo</Button>}>
+  return <Page title={props.title} action={userCanManage ? <Button variant="contained" startIcon={<Plus size={18} />} onClick={() => setDialog({ mode: 'new' })}>Nuevo</Button> : undefined}>
     <Paper className="panel list-panel">
       {query.isLoading ? <CircularProgress /> : query.isError || !query.data ? <ErrorBox error={query.error} /> : (
         <DataTable
           items={query.data.items}
           columns={props.columns}
           onView={item => setDialog({ mode: 'view', item })}
-          actions={item => <RowActions
+          actions={userCanManage ? item => <RowActions
             onEdit={() => setDialog({ mode: 'edit', item })}
             onDelete={() => {
               if (window.confirm("Eliminar este registro?")) deleteMutation.mutate(item)
             }}
             deleting={deleteMutation.isPending}
-          />}
+          /> : undefined}
         />
       )}
     </Paper>
-    {dialog && <EntityDialog
+    {dialog && (dialog.mode === 'view' || userCanManage) && <EntityDialog
       key={`${dialog.mode}-${dialog.item?.id ?? 'new'}`}
       mode={dialog.mode}
       item={dialog.item}
@@ -365,8 +377,9 @@ function ProjectsPage() {
 }
 
 function EstimatesPage() {
+  const auth = useAuth()
   const query = useQuery({ queryKey: ['estimates'], queryFn: list.estimates })
-  return <Page title={t.estimates} action={<Button component={NavLink} to="/presupuestos/nuevo" variant="contained" startIcon={<Calculator size={18} />}>Nuevo</Button>}>
+  return <Page title={t.estimates} action={canManage(auth.roles) ? <Button component={NavLink} to="/presupuestos/nuevo" variant="contained" startIcon={<Calculator size={18} />}>Nuevo</Button> : undefined}>
     <Paper className="panel">{query.isLoading ? <CircularProgress /> : query.isError || !query.data ? <ErrorBox error={query.error} /> : <EstimateTable estimates={query.data.items} />}</Paper>
   </Page>
 }
@@ -383,6 +396,7 @@ const estimateSchema = z.object({
 type EstimateForm = z.infer<typeof estimateSchema>
 
 function EstimateBuilder() {
+  const auth = useAuth()
   const navigate = useNavigate()
   const qc = useQueryClient()
   const customers = useQuery({ queryKey: ['customers'], queryFn: list.customers })
@@ -443,6 +457,8 @@ function EstimateBuilder() {
       navigate(`/presupuestos/${created.id}`)
     },
   })
+
+  if (!canManage(auth.roles)) return <ForbiddenAccess />
 
   const busy = customers.isLoading || workers.isLoading || materials.isLoading || tools.isLoading
   return <Page title={t.estimateBuilder}>

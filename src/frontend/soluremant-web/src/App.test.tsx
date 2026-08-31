@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { calculatePreview, EstimateSummary } from './App'
+import { calculatePreview, canManage, EstimateSummary } from './App'
 
 describe('estimate preview', () => {
   it('matches the acceptance scenario totals', () => {
@@ -40,5 +40,14 @@ describe('estimate preview', () => {
     expect(screen.getByText('Resumen interno')).toBeInTheDocument()
     expect(screen.getByText('Precio para cliente')).toBeInTheDocument()
     expect(screen.getAllByText(/S\/\s*120/)).toHaveLength(2)
+  })
+})
+
+describe('role permissions', () => {
+  it('allows writes only for manager and administrator roles', () => {
+    expect(canManage(['Viewer'])).toBe(false)
+    expect(canManage([])).toBe(false)
+    expect(canManage(['Manager'])).toBe(true)
+    expect(canManage(['Administrator'])).toBe(true)
   })
 })

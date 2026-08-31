@@ -113,6 +113,15 @@ Viewer
 
 In real local Keycloak mode, `scripts/configure-keycloak-dev-auth.ps1` adds `Viewer` to the realm's default role so newly registered users can enter the app with read-only permissions.
 
+Read-only means:
+
+```text
+can view dashboards, catalog records, projects, and estimates
+cannot create, edit, delete, or create estimates
+```
+
+The frontend hides write controls for `Viewer`, but the .NET API remains the real security boundary.
+
 ### Identity Provider
 
 An identity provider lets users authenticate with an external account, such as Google, Microsoft/Hotmail, Facebook, or Yahoo.

@@ -94,15 +94,35 @@ manager  / manager123  Manager, Viewer
 viewer   / viewer123   Viewer
 ```
 
-New users registered locally receive `Viewer` automatically. Promote them to `Manager` or `Administrator` only when needed.
+New users registered locally receive `Viewer` automatically. `Viewer` is read-only. Promote users to `Manager` or `Administrator` only when they need write access.
 
-## Important Local Realm Reset Note
+## Local Keycloak Data Persistence
 
-Keycloak imports `infrastructure/keycloak/soluremant-realm.json` when the realm is first created.
+Aspire stores the local Keycloak database in:
+
+```text
+secrets/keycloak-dev-data
+```
+
+That folder is ignored by git. It contains local users, registrations, sessions, role assignments, and identity provider configuration created through the Keycloak Admin Console or setup scripts.
+
+Normal Aspire restarts should not delete local Keycloak users anymore. A registered Yahoo, Google, Microsoft, or local Keycloak user should still exist after stopping and starting the solution.
+
+To intentionally reset local Keycloak back to a clean imported realm:
+
+```powershell
+.\scripts\reset-keycloak-dev-data.ps1 -ConfirmReset
+```
+
+Only run that command when you are sure you want to delete local Keycloak users and configuration.
+
+## Important Local Realm Import Note
+
+Keycloak imports `infrastructure/keycloak/soluremant-realm.json` when the realm is first created inside `secrets/keycloak-dev-data`.
 
 If you change the JSON after Keycloak has already imported the realm, the existing Keycloak database may keep the old configuration. In that case, either update Keycloak through the Admin Console or recreate the local Keycloak container/data.
 
-For Aspire, stopping and restarting is usually enough if the Keycloak container has no persistent volume. For Docker Compose, remove the Keycloak/PostgreSQL volumes only when you are sure you do not need that local data.
+For Aspire, recreate local Keycloak data only with `scripts/reset-keycloak-dev-data.ps1 -ConfirmReset`. For Docker Compose production, remove Keycloak/PostgreSQL volumes only when you are sure you do not need that production data.
 
 ## Production Keycloak
 
@@ -449,11 +469,17 @@ Then open:
 http://localhost:5173
 ```
 
-### New registered user sees a pending-permissions message
+### New registered user sees read-only mode
 
 That is expected.
 
-Registration proves the user identity. It does not automatically grant Soluremant permissions.
+Registration proves the user identity. The local dev setup automatically grants the minimum `Viewer` role, which allows reading but not creating, editing, or deleting.
+
+The Soluremant UI hides write controls for `Viewer`, and the .NET API enforces the same rule server-side with `CanManage`.
+
+### New registered user sees a pending-permissions message
+
+That means the user does not have `Viewer`, `Manager`, or `Administrator`.
 
 An administrator must go to:
 
@@ -468,13 +494,13 @@ Realm: soluremant
 Users -> select user -> Role mapping -> Assign role
 ```
 
-Assign one of:
+Assign at least:
 
 ```text
-Administrator
-Manager
 Viewer
 ```
+
+Use `Manager` or `Administrator` only if the user needs write or admin privileges.
 
 ## Provider Redirect Warnings
 
