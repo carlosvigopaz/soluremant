@@ -12,6 +12,67 @@ https://signup.oraclecloud.com/
 
 Choose your home region carefully; Oracle does not let you change it after signup.
 
+## Domain FAQ
+
+### Does Oracle give me a random public domain?
+
+No. For this kind of deployment, Oracle gives the VM a public IP address if you launch it in a public subnet and enable public IPv4. Oracle can also create internal VCN hostnames for private network resolution, but that is not the same thing as a public app domain that users can open in a browser.
+
+For production, plan on using a domain or subdomain you own, then point DNS records to the Oracle VM public IP.
+
+### Is `soluremant.example.com` free?
+
+No. `example.com` is a reserved documentation domain. It is only a placeholder in this repo and cannot be used for production.
+
+Replace it before deploying:
+
+```text
+APP_DOMAIN=presupuesto.soluremant.pe
+API_DOMAIN=api.presupuesto.soluremant.pe
+AUTH_DOMAIN=auth.presupuesto.soluremant.pe
+```
+
+### Can I use `presupuesto.soluremant.pe`?
+
+Yes, if you own or control DNS for `soluremant.pe`.
+
+Create these DNS records wherever the domain is managed, such as your registrar, Cloudflare, or OCI DNS:
+
+```text
+presupuesto.soluremant.pe       A    ORACLE_VM_PUBLIC_IP
+api.presupuesto.soluremant.pe   A    ORACLE_VM_PUBLIC_IP
+auth.presupuesto.soluremant.pe  A    ORACLE_VM_PUBLIC_IP
+```
+
+All three records can point to the same VM because Caddy routes requests by hostname.
+
+### Can I deploy without a domain?
+
+You can test low-level connectivity with the public IP, but it is not a good production setup for this app.
+
+The frontend, API CORS, Keycloak redirect URIs, and Caddy HTTPS certificates are all domain-based. Caddy also needs real public DNS pointing to the VM to automatically issue trusted TLS certificates.
+
+### Can I change the domain later?
+
+Yes, without changing application code. You must update config and redeploy the containers that depend on domain values.
+
+Update `secrets/oracle-production.env`:
+
+```text
+APP_DOMAIN=new-domain.example
+API_DOMAIN=api.new-domain.example
+AUTH_DOMAIN=auth.new-domain.example
+```
+
+Then render Keycloak config again and rebuild:
+
+```bash
+pwsh ./scripts/render-production-config.ps1
+docker compose --env-file secrets/oracle-production.env -f docker-compose.production.yml up -d --build
+```
+
+The frontend build embeds the API and Keycloak URLs, so rebuilding the frontend image is required. Keycloak also needs the new redirect URI and hostname. If Keycloak was already initialized, update the client redirect URI in the Keycloak admin console or recreate the Keycloak/PostgreSQL data before real users and real data are added.
+
 ## VM Shape
 
 Use an Always Free eligible VM:
