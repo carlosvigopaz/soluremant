@@ -250,7 +250,7 @@ public static class CatalogEndpoints
         var total = await query.CountAsync(ct);
         var items = await query.OrderByDescending(x => x.CreatedAt)
             .Skip((pageValue - 1) * pageSizeValue).Take(pageSizeValue)
-            .Select(x => new { x.Id, x.ProjectNumber, x.Name, Customer = x.Customer!.DisplayName, x.Status, x.PlannedStartDate, x.PlannedEndDate, x.Location })
+            .Select(x => new { x.Id, x.ProjectNumber, x.Name, x.CustomerId, Customer = x.Customer!.DisplayName, x.Description, x.Status, x.PlannedStartDate, x.PlannedEndDate, x.Location, x.Notes })
             .ToListAsync<object>(ct);
         return new(items, pageValue, pageSizeValue, total);
     }

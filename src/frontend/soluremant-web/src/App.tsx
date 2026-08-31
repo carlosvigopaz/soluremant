@@ -5,12 +5,12 @@ import {
   Typography,
 } from '@mui/material'
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Calculator, FileText, Hammer, Home, LogOut, Menu as MenuIcon, Package, Pencil, Printer, Trash2, Users, Wrench, X } from 'lucide-react'
+import { Calculator, FileText, Hammer, Home, LogOut, Menu as MenuIcon, Package, Pencil, Plus, Printer, Trash2, Users, Wrench, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Navigate, NavLink, Route, BrowserRouter as Router, Routes, useNavigate, useParams } from 'react-router-dom'
 import { z } from 'zod'
-import { api, list, type EstimateDetail, type EstimateListItem, type Material, type Tool, type Worker } from './api/client'
+import { api, list, type EstimateDetail, type EstimateListItem, type Material, type Project, type Tool, type Worker } from './api/client'
 import { AuthProvider, useAuth } from './auth/AuthProvider'
 import { currency, t } from './i18n/es-PE'
 
@@ -48,13 +48,15 @@ type SortDirection = 'asc' | 'desc'
 type SortValue = string | number | Date | null | undefined
 type TableColumn<TItem> = readonly [label: string, render: (item: TItem) => string, sortValue?: (item: TItem) => SortValue]
 type FormValue = string | number
-type EntityField<TPayload extends Record<string, FormValue>> = { key: keyof TPayload; label: string }
+type EntityField<TPayload extends Record<string, FormValue>> = { key: keyof TPayload; label: string; options?: Array<readonly [FormValue, string]> }
+type EntityDialogMode = 'new' | 'view' | 'edit'
 type EntityEditorConfig<TItem extends { id: string }, TPayload extends Record<string, FormValue>> = {
   path: string
   queryKey: string
   defaults: TPayload
   fields: Array<EntityField<TPayload>>
   fromItem: (item: TItem) => TPayload
+  toRequest?: (payload: TPayload) => unknown
 }
 
 function compareSortValues(left: SortValue, right: SortValue) {
@@ -208,40 +210,39 @@ function Dashboard() {
   </Page>
 }
 
-function CatalogList<TItem extends { id: string }, TPayload extends Record<string, FormValue>>(props: { title: string; queryKey: string; queryFn: () => Promise<{ items: TItem[] }>; columns: Array<TableColumn<TItem>>; form: React.ReactNode; editor?: EntityEditorConfig<TItem, TPayload> }) {
+function CatalogList<TItem extends { id: string }, TPayload extends Record<string, FormValue>>(props: { title: string; queryKey: string; queryFn: () => Promise<{ items: TItem[] }>; columns: Array<TableColumn<TItem>>; editor: EntityEditorConfig<TItem, TPayload> }) {
   const query = useQuery({ queryKey: [props.queryKey], queryFn: props.queryFn })
   const qc = useQueryClient()
-  const [editing, setEditing] = useState<TItem | null>(null)
+  const [dialog, setDialog] = useState<{ mode: EntityDialogMode; item?: TItem } | null>(null)
   const deleteMutation = useMutation({
-    mutationFn: (item: TItem) => api<void>(`${props.editor?.path}/${item.id}`, { method: 'DELETE' }),
+    mutationFn: (item: TItem) => api<void>(`${props.editor.path}/${item.id}`, { method: 'DELETE' }),
     onSuccess: async () => {
       await qc.invalidateQueries({ queryKey: [props.queryKey] })
     },
   })
-  return <Page title={props.title}>
-    <Stack direction={{ xs: 'column', lg: 'row' }} spacing={3} sx={{ alignItems: { xs: 'stretch', lg: 'flex-start' } }}>
-      <Paper className="panel list-panel">
-        {query.isLoading ? <CircularProgress /> : query.isError || !query.data ? <ErrorBox error={query.error} /> : (
-          <DataTable
-            items={query.data.items}
-            columns={props.columns}
-            actions={props.editor ? item => <RowActions
-              onEdit={() => setEditing(item)}
-              onDelete={() => {
-                if (window.confirm("Eliminar este registro? Se ocultara para nuevos presupuestos.")) deleteMutation.mutate(item)
-              }}
-              deleting={deleteMutation.isPending}
-            /> : undefined}
-          />
-        )}
-      </Paper>
-      {props.form}
-    </Stack>
-    {props.editor && editing && <EntityEditDialog
-      key={editing.id}
-      item={editing}
+  return <Page title={props.title} action={<Button variant="contained" startIcon={<Plus size={18} />} onClick={() => setDialog({ mode: 'new' })}>Nuevo</Button>}>
+    <Paper className="panel list-panel">
+      {query.isLoading ? <CircularProgress /> : query.isError || !query.data ? <ErrorBox error={query.error} /> : (
+        <DataTable
+          items={query.data.items}
+          columns={props.columns}
+          onView={item => setDialog({ mode: 'view', item })}
+          actions={item => <RowActions
+            onEdit={() => setDialog({ mode: 'edit', item })}
+            onDelete={() => {
+              if (window.confirm("Eliminar este registro?")) deleteMutation.mutate(item)
+            }}
+            deleting={deleteMutation.isPending}
+          />}
+        />
+      )}
+    </Paper>
+    {dialog && <EntityDialog
+      key={`${dialog.mode}-${dialog.item?.id ?? 'new'}`}
+      mode={dialog.mode}
+      item={dialog.item}
       editor={props.editor}
-      onClose={() => setEditing(null)}
+      onClose={() => setDialog(null)}
     />}
   </Page>
 }
@@ -251,7 +252,7 @@ function CustomersPage() {
     ['Nombre', x => x.displayName],
     ['Documento', x => x.documentNumber ?? '-'],
     ['Telefono', x => x.telephone ?? '-'],
-  ]} form={<CustomerForm />} editor={{
+  ]} editor={{
     path: '/api/v1/customers',
     queryKey: 'customers',
     defaults: { type: 2, displayName: '', documentNumber: '', email: '', telephone: '', address: '', notes: '' },
@@ -271,7 +272,7 @@ function WorkersPage() {
     ['Nombre', x => x.name],
     ['Especialidad', x => x.specialty],
     ['Tarifa', x => `${currency.format(x.defaultHourlyCost)}/h ${currency.format(x.defaultDailyCost)}/dia`, x => x.defaultDailyCost],
-  ]} form={<WorkerForm />} editor={{
+  ]} editor={{
     path: '/api/v1/workers',
     queryKey: 'workers',
     defaults: { name: '', specialty: '', defaultPaymentBasis: 1, defaultHourlyCost: 25, defaultDailyCost: 150, defaultTransportationMode: 1, defaultTransportationFare: 8, telephone: '', notes: '' },
@@ -291,7 +292,7 @@ function MaterialsPage() {
     ['Nombre', x => x.name],
     ['Unidad', x => x.unitOfMeasure],
     ['Costo', x => currency.format(x.defaultUnitCost), x => x.defaultUnitCost],
-  ]} form={<MaterialForm />} editor={{
+  ]} editor={{
     path: '/api/v1/materials',
     queryKey: 'materials',
     defaults: { name: '', unitOfMeasure: 'unidad', defaultUnitCost: 0, description: '', preferredSupplier: '', notes: '' },
@@ -309,7 +310,7 @@ function ToolsPage() {
     ['Nombre', x => x.name],
     ['Cantidad', x => String(x.quantityAvailable), x => x.quantityAvailable],
     ['Costo dia', x => currency.format(x.defaultDailyCost), x => x.defaultDailyCost],
-  ]} form={<ToolForm />} editor={{
+  ]} editor={{
     path: '/api/v1/tools',
     queryKey: 'tools',
     defaults: { name: '', ownershipType: 1, defaultCostMethod: 2, defaultHourlyCost: 0, defaultDailyCost: 0, defaultFixedCost: 0, quantityAvailable: 1, description: '', purchaseCost: 0, notes: '' },
@@ -323,10 +324,28 @@ function ToolsPage() {
 }
 
 function ProjectsPage() {
-  const query = useQuery({ queryKey: ['projects'], queryFn: list.projects })
-  return <Page title={t.projects}><Paper className="panel">{query.isLoading ? <CircularProgress /> : query.isError || !query.data ? <ErrorBox error={query.error} /> : (
-    <DataTable items={query.data.items} columns={[['Numero', x => x.projectNumber], ['Nombre', x => x.name], ['Cliente', x => x.customer], ['Ubicacion', x => x.location ?? '-']]} />
-  )}</Paper></Page>
+  const customers = useQuery({ queryKey: ['customers'], queryFn: list.customers })
+  return <CatalogList<Project, { name: string; customerId: string; description: string; location: string; plannedStartDate: string; plannedEndDate: string; status: number; notes: string }>
+    title={t.projects}
+    queryKey="projects"
+    queryFn={list.projects}
+    columns={[['Numero', x => x.projectNumber], ['Nombre', x => x.name], ['Cliente', x => x.customer], ['Ubicacion', x => x.location ?? '-']]}
+    editor={{
+      path: '/api/v1/projects',
+      queryKey: 'projects',
+      defaults: { name: '', customerId: '', description: '', location: '', plannedStartDate: '', plannedEndDate: '', status: 1, notes: '' },
+      fields: [
+        { key: 'name', label: 'Nombre' },
+        { key: 'customerId', label: 'Cliente', options: customers.data?.items.map(customer => [customer.id, customer.displayName] as const) ?? [] },
+        { key: 'location', label: 'Ubicacion' },
+        { key: 'plannedStartDate', label: 'Fecha inicial' },
+        { key: 'plannedEndDate', label: 'Fecha final' },
+        { key: 'status', label: 'Estado', options: [[1, 'Borrador'], [2, 'Planificado'], [3, 'En progreso'], [4, 'Completado'], [5, 'Cancelado']] },
+      ],
+      fromItem: item => ({ name: item.name, customerId: item.customerId, description: item.description ?? '', location: item.location ?? '', plannedStartDate: item.plannedStartDate ?? '', plannedEndDate: item.plannedEndDate ?? '', status: item.status, notes: item.notes ?? '' }),
+      toRequest: payload => ({ ...payload, plannedStartDate: payload.plannedStartDate || null, plannedEndDate: payload.plannedEndDate || null }),
+    }}
+  />
 }
 
 function EstimatesPage() {
@@ -491,44 +510,6 @@ function PrintableEstimate({ estimate }: { estimate: EstimateDetail }) {
   </Paper>
 }
 
-function CustomerForm() {
-  return <SimpleCreateForm queryKey="customers" path="/api/v1/customers" defaults={{ type: 2, displayName: '', documentNumber: '', email: '', telephone: '', address: '', notes: '' }} fields={['displayName', 'documentNumber', 'email', 'telephone', 'address']} labels={['Nombre', 'DNI/RUC', 'Email', 'Telefono', 'Direccion']} />
-}
-
-function WorkerForm() {
-  return <SimpleCreateForm queryKey="workers" path="/api/v1/workers" defaults={{ name: '', specialty: '', defaultPaymentBasis: 1, defaultHourlyCost: 25, defaultDailyCost: 150, defaultTransportationMode: 1, defaultTransportationFare: 8, telephone: '', notes: '' }} fields={['name', 'specialty', 'defaultHourlyCost', 'defaultDailyCost', 'defaultTransportationFare']} labels={['Nombre', 'Especialidad', 'Costo hora', 'Costo dia', 'Movilidad']} />
-}
-
-function MaterialForm() {
-  return <SimpleCreateForm queryKey="materials" path="/api/v1/materials" defaults={{ name: '', unitOfMeasure: 'unidad', defaultUnitCost: 0, description: '', preferredSupplier: '', notes: '' }} fields={['name', 'unitOfMeasure', 'defaultUnitCost']} labels={['Nombre', 'Unidad', 'Costo unitario']} />
-}
-
-function ToolForm() {
-  return <SimpleCreateForm queryKey="tools" path="/api/v1/tools" defaults={{ name: '', ownershipType: 1, defaultCostMethod: 2, defaultHourlyCost: 0, defaultDailyCost: 0, defaultFixedCost: 0, quantityAvailable: 1, description: '', purchaseCost: 0, notes: '' }} fields={['name', 'defaultDailyCost', 'quantityAvailable']} labels={['Nombre', 'Costo por dia', 'Cantidad']} />
-}
-
-function SimpleCreateForm<TPayload extends Record<string, FormValue>>(props: { queryKey: string; path: string; defaults: TPayload; fields: Array<keyof TPayload>; labels: string[] }) {
-  const qc = useQueryClient()
-  const [payload, setPayload] = useState<TPayload>(props.defaults)
-  const mutation = useMutation({
-    mutationFn: () => api(props.path, { method: 'POST', body: JSON.stringify(payload) }),
-    onSuccess: async () => {
-      setPayload(props.defaults)
-      await qc.invalidateQueries({ queryKey: [props.queryKey] })
-    },
-  })
-  return <Paper className="panel form-panel">
-    <Typography variant="h6">{t.create}</Typography>
-    <Stack spacing={2}>
-      {props.fields.map((field, index) => (
-        <TextField key={String(field)} label={props.labels[index]} value={payload[field]} type={typeof payload[field] === 'number' ? 'number' : 'text'} onChange={e => setPayload({ ...payload, [field]: typeof payload[field] === 'number' ? Number(e.target.value) : e.target.value })} />
-      ))}
-      {mutation.isError && <ErrorBox error={mutation.error} />}
-      <Button variant="contained" onClick={() => mutation.mutate()} disabled={mutation.isPending}>{t.save}</Button>
-    </Stack>
-  </Paper>
-}
-
 function RowActions({ onEdit, onDelete, deleting }: { onEdit: () => void; onDelete: () => void; deleting: boolean }) {
   return <Stack className="row-actions" direction="row" spacing={0.5} sx={{ justifyContent: 'flex-end' }}>
     <IconButton aria-label="Editar" title="Editar" size="small" onClick={onEdit}>
@@ -540,35 +521,50 @@ function RowActions({ onEdit, onDelete, deleting }: { onEdit: () => void; onDele
   </Stack>
 }
 
-function EntityEditDialog<TItem extends { id: string }, TPayload extends Record<string, FormValue>>(props: { item: TItem; editor: EntityEditorConfig<TItem, TPayload>; onClose: () => void }) {
+function EntityDialog<TItem extends { id: string }, TPayload extends Record<string, FormValue>>(props: { mode: EntityDialogMode; item?: TItem; editor: EntityEditorConfig<TItem, TPayload>; onClose: () => void }) {
   const qc = useQueryClient()
-  const [payload, setPayload] = useState<TPayload>(() => props.editor.fromItem(props.item))
+  const [payload, setPayload] = useState<TPayload>(() => props.item ? props.editor.fromItem(props.item) : props.editor.defaults)
+  const readOnly = props.mode === 'view'
+  const title = props.mode === 'new' ? 'Nuevo' : props.mode === 'edit' ? 'Editar' : 'Ver'
   const mutation = useMutation({
-    mutationFn: () => api(`${props.editor.path}/${props.item.id}`, { method: 'PUT', body: JSON.stringify(payload) }),
+    mutationFn: () => api(props.mode === 'new' ? props.editor.path : `${props.editor.path}/${props.item!.id}`, {
+      method: props.mode === 'new' ? 'POST' : 'PUT',
+      body: JSON.stringify(props.editor.toRequest?.(payload) ?? payload),
+    }),
     onSuccess: async () => {
       props.onClose()
       await qc.invalidateQueries({ queryKey: [props.editor.queryKey] })
     },
   })
   return <Dialog open onClose={props.onClose} fullWidth maxWidth="sm">
-    <DialogTitle>Editar</DialogTitle>
+    <DialogTitle>{title}</DialogTitle>
     <DialogContent>
       <Stack spacing={2} sx={{ pt: 1 }}>
         {props.editor.fields.map(field => (
-          <TextField
-            key={String(field.key)}
-            label={field.label}
-            value={payload[field.key]}
-            type={typeof payload[field.key] === 'number' ? 'number' : 'text'}
-            onChange={event => setPayload({ ...payload, [field.key]: typeof payload[field.key] === 'number' ? Number(event.target.value) : event.target.value })}
-          />
+          field.options ? (
+            <FormControl key={String(field.key)} disabled={readOnly}>
+              <InputLabel>{field.label}</InputLabel>
+              <Select label={field.label} value={payload[field.key]} onChange={event => setPayload({ ...payload, [field.key]: event.target.value as TPayload[typeof field.key] })}>
+                {field.options.map(([value, label]) => <MenuItem key={String(value)} value={value}>{label}</MenuItem>)}
+              </Select>
+            </FormControl>
+          ) : (
+            <TextField
+              key={String(field.key)}
+              label={field.label}
+              value={payload[field.key]}
+              type={typeof payload[field.key] === 'number' ? 'number' : 'text'}
+              disabled={readOnly}
+              onChange={event => setPayload({ ...payload, [field.key]: typeof payload[field.key] === 'number' ? Number(event.target.value) : event.target.value })}
+            />
+          )
         ))}
         {mutation.isError && <ErrorBox error={mutation.error} />}
       </Stack>
     </DialogContent>
     <DialogActions>
-      <Button onClick={props.onClose}>Cancelar</Button>
-      <Button variant="contained" onClick={() => mutation.mutate()} disabled={mutation.isPending}>Guardar</Button>
+      <Button onClick={props.onClose}>{readOnly ? 'Cerrar' : 'Cancelar'}</Button>
+      {!readOnly && <Button variant="contained" onClick={() => mutation.mutate()} disabled={mutation.isPending}>Guardar</Button>}
     </DialogActions>
   </Dialog>
 }
@@ -583,7 +579,7 @@ function Page({ title, action, children }: { title: string; action?: React.React
   </Stack>
 }
 
-function DataTable<TItem>({ items, columns, actions }: { items: TItem[]; columns: Array<TableColumn<TItem>>; actions?: (item: TItem) => React.ReactNode }) {
+function DataTable<TItem>({ items, columns, actions, onView }: { items: TItem[]; columns: Array<TableColumn<TItem>>; actions?: (item: TItem) => React.ReactNode; onView?: (item: TItem) => void }) {
   const table = useTableState(items, columns)
   if (!items.length) return <Typography color="text.secondary">{t.empty}</Typography>
   return <>
@@ -601,7 +597,7 @@ function DataTable<TItem>({ items, columns, actions }: { items: TItem[]; columns
             {label}
           </TableSortLabel>
         </TableCell>
-      ))}{actions && <TableCell align="right">Acciones</TableCell>}</TableRow></TableHead><TableBody>{table.pagedItems.map((item, index) => <TableRow key={index}>{columns.map(([label, render]) => <TableCell key={label}>{render(item)}</TableCell>)}{actions && <TableCell align="right">{actions(item)}</TableCell>}</TableRow>)}</TableBody></Table>
+      ))}{actions && <TableCell align="right">Acciones</TableCell>}</TableRow></TableHead><TableBody>{table.pagedItems.map((item, index) => <TableRow key={index}>{columns.map(([label, render], columnIndex) => <TableCell key={label}>{columnIndex === 0 && onView ? <button className="table-link" type="button" onClick={() => onView(item)}>{render(item)}</button> : render(item)}</TableCell>)}{actions && <TableCell align="right">{actions(item)}</TableCell>}</TableRow>)}</TableBody></Table>
     </Box>
     <Stack className="mobile-list" spacing={1.25}>
       {table.pagedItems.map((item, index) => (
@@ -609,7 +605,7 @@ function DataTable<TItem>({ items, columns, actions }: { items: TItem[]; columns
           {columns.map(([label, render], columnIndex) => (
             <Box key={label} className={columnIndex === 0 ? 'mobile-row-main' : 'mobile-row-field'}>
               <span>{label}</span>
-              <strong>{render(item)}</strong>
+              <strong>{columnIndex === 0 && onView ? <button className="table-link" type="button" onClick={() => onView(item)}>{render(item)}</button> : render(item)}</strong>
             </Box>
           ))}
           {actions && <Box className="mobile-row-actions">{actions(item)}</Box>}
@@ -671,18 +667,17 @@ function EstimateTable({ estimates }: { estimates: EstimateListItem[] }) {
             {label}
           </TableSortLabel>
         </TableCell>
-      ))}<TableCell /></TableRow></TableHead><TableBody>{table.pagedItems.map(e => <TableRow key={e.id}><TableCell>{e.estimateNumber}</TableCell><TableCell>{e.title}</TableCell><TableCell>{e.customer}</TableCell><TableCell>{currency.format(e.directCost)}</TableCell><TableCell>{currency.format(e.finalPrice)}</TableCell><TableCell><Button component={NavLink} to={`/presupuestos/${e.id}`} size="small">Ver</Button></TableCell></TableRow>)}</TableBody></Table>
+      ))}</TableRow></TableHead><TableBody>{table.pagedItems.map(e => <TableRow key={e.id}><TableCell><NavLink className="table-link" to={`/presupuestos/${e.id}`}>{e.estimateNumber}</NavLink></TableCell><TableCell>{e.title}</TableCell><TableCell>{e.customer}</TableCell><TableCell>{currency.format(e.directCost)}</TableCell><TableCell>{currency.format(e.finalPrice)}</TableCell></TableRow>)}</TableBody></Table>
     </Box>
     <Stack className="mobile-list" spacing={1.25}>
       {table.pagedItems.map(e => (
         <Paper key={e.id} className="mobile-row estimate-mobile-row">
-          <Box className="mobile-row-main"><span>{e.estimateNumber}</span><strong>{e.title}</strong></Box>
+          <Box className="mobile-row-main"><span><NavLink className="table-link" to={`/presupuestos/${e.id}`}>{e.estimateNumber}</NavLink></span><strong>{e.title}</strong></Box>
           <Box className="mobile-row-field"><span>{t.customer}</span><strong>{e.customer}</strong></Box>
           <Box className="mobile-row-split">
             <Box><span>{t.cost}</span><strong>{currency.format(e.directCost)}</strong></Box>
             <Box><span>{t.sale}</span><strong>{currency.format(e.finalPrice)}</strong></Box>
           </Box>
-          <Button component={NavLink} to={`/presupuestos/${e.id}`} size="small" variant="outlined">Ver</Button>
         </Paper>
       ))}
     </Stack>
