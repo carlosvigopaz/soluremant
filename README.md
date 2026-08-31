@@ -98,25 +98,31 @@ The PostgreSQL integration test uses Testcontainers and runs when Docker is avai
 ## Production Docker
 
 ```powershell
+powershell -ExecutionPolicy Bypass -File scripts/render-production-config.ps1
 docker build -f src/backend/soluremant.Api/Dockerfile -t soluremant-api:latest .
 docker build -f src/frontend/soluremant-web/Dockerfile -t soluremant-web:latest .
-docker compose -f docker-compose.production.yml --profile migrate run --rm migrate
-docker compose -f docker-compose.production.yml up -d --build
+docker compose --env-file secrets/oracle-production.env -f docker-compose.production.yml --profile migrate run --rm migrate
+docker compose --env-file secrets/oracle-production.env -f docker-compose.production.yml up -d --build
 ```
 
 Images used are official multi-architecture images suitable for x64 and ARM64, including OCI Ampere A1: `mcr.microsoft.com/dotnet/*:10.0-alpine`, `node:22-alpine`, `nginx:1.29-alpine`, `postgres:18-alpine`, `quay.io/keycloak/keycloak:26.4`, and `caddy:2.10-alpine`.
 
+Production Keycloak import uses `secrets/keycloak/soluremant-realm.json`, generated from `infrastructure/keycloak/soluremant-realm.production.template.json`. The `secrets/` directory is ignored by git.
+
 ## OCI Always Free Deployment
+
+See `docs/oracle-always-free.md` for the full deployment runbook.
 
 1. Provision an Oracle Cloud Infrastructure Always Free Ampere A1 Linux VM.
 2. Open ports `80` and `443`; restrict SSH.
 3. Install Docker Engine and the Compose plugin.
 4. Clone this repository or copy built images.
-5. Create `.env` from `.env.example` and set strong production values.
-6. Point DNS for `APP_DOMAIN`, `API_DOMAIN`, and `AUTH_DOMAIN` to the VM.
-7. Run `docker compose -f docker-compose.production.yml --profile migrate run --rm migrate`.
-8. Run `docker compose -f docker-compose.production.yml up -d --build`.
-9. Confirm Caddy obtains certificates and the API `/health` endpoint responds.
+5. Create `secrets/oracle-production.env` and set strong production values.
+6. Render `secrets/keycloak/soluremant-realm.json` with `scripts/render-production-config.ps1`.
+7. Point DNS for `APP_DOMAIN`, `API_DOMAIN`, and `AUTH_DOMAIN` to the VM.
+8. Run `docker compose --env-file secrets/oracle-production.env -f docker-compose.production.yml --profile migrate run --rm migrate`.
+9. Run `docker compose --env-file secrets/oracle-production.env -f docker-compose.production.yml up -d --build`.
+10. Confirm Caddy obtains certificates and the API `/health` endpoint responds.
 
 DNS records and OCI account provisioning require your cloud/DNS credentials.
 

@@ -1,0 +1,68 @@
+{
+  "realm": "soluremant",
+  "enabled": true,
+  "displayName": "Soluremant",
+  "roles": {
+    "realm": [
+      { "name": "Administrator", "description": "Full application administration" },
+      { "name": "Manager", "description": "Manage operational data and estimates" },
+      { "name": "Viewer", "description": "Read-only application access" }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "soluremant-web",
+      "name": "Soluremant Web",
+      "enabled": true,
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": [
+        "https://${APP_DOMAIN}/*"
+      ],
+      "webOrigins": [
+        "https://${APP_DOMAIN}"
+      ],
+      "protocol": "openid-connect",
+      "attributes": {
+        "pkce.code.challenge.method": "S256"
+      }
+    },
+    {
+      "clientId": "soluremant-api",
+      "name": "Soluremant API",
+      "enabled": true,
+      "bearerOnly": true,
+      "protocol": "openid-connect"
+    }
+  ],
+  "users": [
+    {
+      "username": "${SOLUREMANT_ADMIN_USERNAME}",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Admin",
+      "lastName": "Soluremant",
+      "credentials": [{ "type": "password", "value": "${SOLUREMANT_ADMIN_PASSWORD}", "temporary": false }],
+      "realmRoles": ["Administrator", "Manager", "Viewer"]
+    },
+    {
+      "username": "${SOLUREMANT_MANAGER_USERNAME}",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Gestor",
+      "lastName": "Soluremant",
+      "credentials": [{ "type": "password", "value": "${SOLUREMANT_MANAGER_PASSWORD}", "temporary": false }],
+      "realmRoles": ["Manager", "Viewer"]
+    },
+    {
+      "username": "${SOLUREMANT_VIEWER_USERNAME}",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Consulta",
+      "lastName": "Soluremant",
+      "credentials": [{ "type": "password", "value": "${SOLUREMANT_VIEWER_PASSWORD}", "temporary": false }],
+      "realmRoles": ["Viewer"]
+    }
+  ]
+}
