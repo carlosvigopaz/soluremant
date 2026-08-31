@@ -59,6 +59,18 @@ Frontend: VITE_AUTH_MODE=keycloak
 API:      JWT bearer validation against Keycloak
 ```
 
+In this mode Aspire also runs:
+
+```text
+scripts/configure-keycloak-dev-auth.ps1
+```
+
+That script:
+
+- adds `Viewer` to the realm default roles
+- creates Google, Microsoft/Hotmail, Facebook, GitHub, and Yahoo identity-provider records
+- enables a provider only when its OAuth client ID and secret are present in `secrets/keycloak-dev-identity-providers.env`
+
 Local URLs:
 
 ```text
@@ -82,6 +94,8 @@ manager  / manager123  Manager, Viewer
 viewer   / viewer123   Viewer
 ```
 
+New users registered locally receive `Viewer` automatically. Promote them to `Manager` or `Administrator` only when needed.
+
 ## Important Local Realm Reset Note
 
 Keycloak imports `infrastructure/keycloak/soluremant-realm.json` when the realm is first created.
@@ -104,6 +118,18 @@ Production realm generation:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File scripts/render-production-config.ps1
+```
+
+Production identity-provider/default-role configuration:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/configure-keycloak-production-auth.ps1
+```
+
+The production provider secrets file is ignored by git:
+
+```text
+secrets/keycloak-production-identity-providers.env
 ```
 
 Production Keycloak admin console:
@@ -137,6 +163,36 @@ AUTH_DOMAIN
 Do not commit this file.
 
 ## Using Google, Yahoo, and Hotmail for Development
+
+The local realm is wired for these identity providers:
+
+```text
+Google
+Microsoft / Hotmail / Outlook
+Facebook
+GitHub
+Yahoo
+```
+
+Their local secrets live in an ignored file:
+
+```text
+secrets/keycloak-dev-identity-providers.env
+```
+
+The providers are created disabled when the secret values are empty. After you paste real provider credentials, rerun:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/configure-keycloak-dev-auth.ps1
+```
+
+or restart Aspire in real-Keycloak mode.
+
+The shared implementation is:
+
+```text
+scripts/configure-keycloak-auth.ps1
+```
 
 Your target simulation can be:
 
@@ -175,111 +231,57 @@ Switch from the `master` realm to:
 soluremant
 ```
 
-### Step 2: Configure Google
+### Step 2: Create External OAuth Applications
 
-In Keycloak:
+You still need real OAuth applications in each provider portal. This cannot be skipped because Google, Microsoft, Facebook, GitHub, and Yahoo issue unique client IDs/secrets only after you create an application in their developer consoles.
+
+Use these redirect URIs:
 
 ```text
-Identity Providers -> Add provider -> Google
+Google:              http://localhost:8080/realms/soluremant/broker/google/endpoint
+Microsoft/Hotmail:   http://localhost:8080/realms/soluremant/broker/microsoft/endpoint
+Facebook:            http://localhost:8080/realms/soluremant/broker/facebook/endpoint
+GitHub:              http://localhost:8080/realms/soluremant/broker/github/endpoint
+Yahoo:               http://localhost:8080/realms/soluremant/broker/yahoo/endpoint
 ```
 
-Copy the Redirect URI shown by Keycloak. For local development it should look like:
+Paste the resulting values into:
 
 ```text
-http://localhost:8080/realms/soluremant/broker/google/endpoint
+secrets/keycloak-dev-identity-providers.env
 ```
 
-In Google Cloud Console, create an OAuth client for a web application and add that URI as an authorized redirect URI.
+Then rerun the config script.
 
-Back in Keycloak, paste:
+### Step 3: Provider Notes
+
+Google uses Keycloak's built-in `google` provider.
+
+Microsoft/Hotmail/Outlook uses Keycloak's built-in `microsoft` provider. For personal Hotmail/Outlook accounts, configure the Microsoft app registration to allow personal Microsoft accounts.
+
+Facebook uses Keycloak's built-in `facebook` provider.
+
+GitHub uses Keycloak's built-in `github` provider.
+
+Yahoo uses generic `OpenID Connect v1.0` because Yahoo is not one of the built-in social providers listed by Keycloak. The script configures Yahoo with these endpoints:
 
 ```text
-Client ID
-Client Secret
+authorizationUrl = https://api.login.yahoo.com/oauth2/request_auth
+tokenUrl         = https://api.login.yahoo.com/oauth2/get_token
+userInfoUrl      = https://api.login.yahoo.com/openid/v1/userinfo
+jwksUrl          = https://api.login.yahoo.com/openid/v1/certs
+issuer           = https://api.login.yahoo.com
 ```
 
-Recommended Keycloak settings for development:
+All providers use:
 
 ```text
-Enabled: ON
 Trust Email: ON
 Sync Mode: Import
 First Login Flow: first broker login
 ```
 
-### Step 3: Configure Hotmail/Microsoft
-
-In Keycloak:
-
-```text
-Identity Providers -> Add provider -> Microsoft
-```
-
-Copy the Redirect URI. For local development it should look like:
-
-```text
-http://localhost:8080/realms/soluremant/broker/microsoft/endpoint
-```
-
-In Microsoft Entra admin center:
-
-```text
-App registrations -> New registration -> Authentication -> Add platform -> Web
-```
-
-Add the Keycloak Redirect URI.
-
-Back in Keycloak, paste:
-
-```text
-Client ID
-Client Secret
-```
-
-For personal Hotmail/Outlook accounts, configure the Microsoft app registration to allow personal Microsoft accounts if that is the option you need.
-
-### Step 4: Configure Yahoo
-
-In Keycloak:
-
-```text
-Identity Providers -> Add provider -> OpenID Connect v1.0
-```
-
-Use:
-
-```text
-Alias: yahoo
-Display Name: Yahoo
-```
-
-The Keycloak callback should be:
-
-```text
-http://localhost:8080/realms/soluremant/broker/yahoo/endpoint
-```
-
-Create a Yahoo developer application and configure that callback URL.
-
-Use Yahoo OpenID Connect metadata/discovery in the Keycloak provider setup. Yahoo documents OpenID Connect and its discovery document under:
-
-```text
-https://developer.yahoo.com/oauth2/guide/openid_connect/
-https://developer.yahoo.com/oauth2/guide/openid_connect/discovery.html
-```
-
-Back in Keycloak, paste the Yahoo client credentials.
-
-Recommended Keycloak settings for development:
-
-```text
-Enabled: ON
-Trust Email: ON
-Sync Mode: Import
-First Login Flow: first broker login
-```
-
-### Step 5: First Login With Each Account
+### Step 4: First Login With Each Account
 
 Open the app:
 
@@ -291,7 +293,9 @@ Log in once with each provider/account.
 
 After the first successful login, Keycloak creates or links a local user in the `soluremant` realm.
 
-### Step 6: Assign Soluremant Roles
+The user receives `Viewer` automatically through the realm default role.
+
+### Step 5: Promote Roles When Needed
 
 In Keycloak Admin Console:
 
@@ -300,15 +304,48 @@ Realm: soluremant
 Users -> select user -> Role mapping -> Assign role
 ```
 
-Assign:
+Promote only the accounts that need more than read-only access:
 
 ```text
 carlosvigopaz@gmail.com    Administrator
 carlosvigopaz@yahoo.com    Manager
-carlosvigopaz@hotmail.com  Viewer
+carlosvigopaz@hotmail.com  keep Viewer
 ```
 
 Log out and log back in after changing roles. The role claims are emitted in the next token.
+
+## Role Assignment Best Practices
+
+Use Keycloak as the source of truth for identity and coarse application roles.
+
+Recommended Soluremant model:
+
+```text
+Default role for any new user: Viewer
+Promotion to Manager/Admin:    explicit admin action
+Owner account:                 Administrator
+Normal office users:           Manager
+Read-only/audit users:         Viewer
+```
+
+For the current size of this app, direct role management in the Keycloak Admin Console is the right default. It is secure, already audited by Keycloak, and avoids building a half-complete identity-management UI.
+
+Build an in-app admin page later only if the workflow becomes operationally important. Good reasons to build one:
+
+- admins should approve access without opening Keycloak
+- users should request elevated access from inside Soluremant
+- the owner needs notifications for new registrations
+- non-technical staff need a simplified admin workflow
+- you want a business audit trail such as `Carlos approved Maria as Manager`
+
+The better long-term workflow is:
+
+```text
+New user registers -> gets Viewer automatically
+Admin receives notification -> admin approves or promotes -> user logs in again
+```
+
+That approval workflow should live in Soluremant if it becomes a real business requirement. Keycloak should still remain the place where credentials, sessions, external identity links, and final role mappings are stored.
 
 ## Registration for a New User
 

@@ -2,6 +2,7 @@ var builder = DistributedApplication.CreateBuilder(args);
 var repoRoot = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", ".."));
 var keycloakImportPath = Path.Combine(repoRoot, "infrastructure", "keycloak");
 var frontendPath = Path.Combine(repoRoot, "src", "frontend", "soluremant-web");
+var configureKeycloakScript = Path.Combine(repoRoot, "scripts", "configure-keycloak-dev-auth.ps1");
 var useKeycloakAuth = string.Equals(
     Environment.GetEnvironmentVariable("SOLUREMANT_USE_KEYCLOAK_AUTH"),
     "true",
@@ -18,6 +19,12 @@ var keycloak = builder.AddContainer("keycloak", "quay.io/keycloak/keycloak:26.4"
     .WithEnvironment("KC_HTTP_PORT", "8080")
     .WithBindMount(keycloakImportPath, "/opt/keycloak/data/import", isReadOnly: true)
     .WithHttpEndpoint(port: 8080, targetPort: 8080, name: "http");
+
+if (useKeycloakAuth)
+{
+    builder.AddExecutable("keycloak-config", "powershell", repoRoot, "-ExecutionPolicy", "Bypass", "-File", configureKeycloakScript)
+        .WaitFor(keycloak);
+}
 
 var api = builder.AddProject<Projects.soluremant_Api>("api")
     .WithReference(postgres)

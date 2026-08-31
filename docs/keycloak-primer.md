@@ -105,6 +105,14 @@ Manager         can read and write operational data
 Administrator  can read, write, and administer settings
 ```
 
+The minimum role is:
+
+```text
+Viewer
+```
+
+In real local Keycloak mode, `scripts/configure-keycloak-dev-auth.ps1` adds `Viewer` to the realm's default role so newly registered users can enter the app with read-only permissions.
+
 ### Identity Provider
 
 An identity provider lets users authenticate with an external account, such as Google, Microsoft/Hotmail, Facebook, or Yahoo.
@@ -116,6 +124,18 @@ Soluremant -> Keycloak -> Google/Microsoft/Yahoo -> Keycloak -> Soluremant
 ```
 
 The app still only trusts Keycloak. Google, Yahoo, or Microsoft authenticate the user, then Keycloak issues the final Soluremant token.
+
+Local development is wired for:
+
+```text
+Google
+Microsoft / Hotmail / Outlook
+Facebook
+GitHub
+Yahoo
+```
+
+The provider definitions are created by `scripts/configure-keycloak-dev-auth.ps1`. Providers remain disabled until their OAuth client ID and secret are present in the ignored file `secrets/keycloak-dev-identity-providers.env`.
 
 ### Redirect URI
 
