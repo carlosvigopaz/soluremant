@@ -48,6 +48,43 @@ auth.presupuesto.soluremant.pe  A    VPS_PUBLIC_IP
 
 All three records can point to the same VPS because Caddy routes requests by hostname.
 
+### Can I use DuckDNS for a temporary demo?
+
+Yes. DuckDNS gives you direct hostnames under `duckdns.org`, not nested subdomains.
+
+This works:
+
+```text
+soluremant.duckdns.org
+soluremant-api.duckdns.org
+soluremant-auth.duckdns.org
+```
+
+This usually does not work:
+
+```text
+api.soluremant.duckdns.org
+auth.soluremant.duckdns.org
+```
+
+For a DuckDNS demo, create three separate DuckDNS domains and point all three to the same VPS public IP:
+
+```text
+soluremant
+soluremant-api
+soluremant-auth
+```
+
+Then set production config like this:
+
+```text
+APP_DOMAIN=soluremant.duckdns.org
+API_DOMAIN=soluremant-api.duckdns.org
+AUTH_DOMAIN=soluremant-auth.duckdns.org
+```
+
+The names do not have to be exactly those. If one is taken, choose another clear suffix, for example `soluremant-test-api.duckdns.org`.
+
 ### Can I deploy without a domain?
 
 You can test low-level connectivity with the public IP, but it is not a good production setup for this app.
