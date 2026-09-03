@@ -43,6 +43,7 @@ public sealed record EstimateDetailResponse(
     string Customer,
     EstimateStatus Status,
     string? Description,
+    DateOnly? ValidUntil,
     decimal LaborCost,
     decimal TransportationCost,
     decimal MaterialCost,

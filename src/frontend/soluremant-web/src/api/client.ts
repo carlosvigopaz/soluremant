@@ -9,6 +9,7 @@ export type Dashboard = { activeProjects: number; draftEstimates: number; sentEs
 export type EstimateTotals = { laborCost: number; transportationCost: number; materialCost: number; toolCost: number; otherExpensesCost: number; directCost: number; overheadAmount: number; costBeforeProfit: number; expectedProfit: number; preTaxSellingPrice: number; taxAmount: number; finalPrice: number }
 export type EstimateDetail = EstimateListItem & EstimateTotals & {
   description?: string
+  validUntil?: string
   laborLines: Array<{ workerNameSnapshot: string; quantity: number; costRateSnapshot: number; laborCost: number; transportationCost: number }>
   materialLines: Array<{ nameSnapshot: string; unitSnapshot: string; quantity: number; unitCostSnapshot: number; totalCost: number }>
   toolLines: Array<{ nameSnapshot: string; quantity: number; usageQuantity: number; usageRateSnapshot: number; totalCost: number }>

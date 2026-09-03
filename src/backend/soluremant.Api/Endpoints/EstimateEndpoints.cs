@@ -185,6 +185,7 @@ public static class EstimateEndpoints
         estimate.Customer?.DisplayName ?? "",
         estimate.Status,
         estimate.Description,
+        estimate.ValidUntil,
         estimate.LaborCost,
         estimate.TransportationCost,
         estimate.MaterialCost,

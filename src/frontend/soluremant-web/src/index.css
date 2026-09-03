@@ -338,6 +338,62 @@ a {
   justify-self: end;
 }
 
+.date-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 48px;
+  gap: 8px;
+  align-items: start;
+}
+
+.date-calendar-button {
+  width: 48px;
+  height: 56px;
+  border: 1px solid #cbd5e1 !important;
+  border-radius: 8px !important;
+  color: #0f766e !important;
+}
+
+.calendar-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.calendar-weekdays {
+  margin-bottom: 8px;
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-align: center;
+}
+
+.calendar-day {
+  min-width: 0;
+  height: 38px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #fff;
+  color: #1f2937;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.calendar-day:hover {
+  border-color: #0f766e;
+  background: #edf8f6;
+}
+
+.calendar-day.today {
+  border-color: #0b63ce;
+}
+
+.calendar-day.selected {
+  border-color: #0f766e;
+  background: #0f766e;
+  color: #fff;
+}
+
 .row-actions {
   min-width: 76px;
 }
@@ -561,6 +617,14 @@ a {
     width: 100%;
     border: 1px solid #fecaca !important;
     border-radius: 8px !important;
+  }
+
+  .date-field {
+    grid-template-columns: minmax(0, 1fr) 44px;
+  }
+
+  .date-calendar-button {
+    width: 44px;
   }
 
   .summary-row {

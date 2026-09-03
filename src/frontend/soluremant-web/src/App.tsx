@@ -5,8 +5,8 @@ import {
   Typography,
 } from '@mui/material'
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Calculator, FileText, Hammer, Home, LogOut, Menu as MenuIcon, Package, Pencil, Plus, Printer, Trash2, Users, Wrench, X } from 'lucide-react'
-import { Children, useMemo, useState, type ReactNode } from 'react'
+import { CalendarDays, Calculator, ChevronLeft, ChevronRight, FileText, Hammer, Home, LogOut, Menu as MenuIcon, Package, Pencil, Plus, Printer, Trash2, Users, Wrench, X } from 'lucide-react'
+import { Children, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Navigate, NavLink, Route, BrowserRouter as Router, Routes, useNavigate, useParams } from 'react-router-dom'
 import { z } from 'zod'
@@ -48,7 +48,7 @@ type SortDirection = 'asc' | 'desc'
 type SortValue = string | number | Date | null | undefined
 type TableColumn<TItem> = readonly [label: string, render: (item: TItem) => string, sortValue?: (item: TItem) => SortValue]
 type FormValue = string | number
-type EntityField<TPayload extends Record<string, FormValue>> = { key: keyof TPayload; label: string; options?: Array<readonly [FormValue, string]> }
+type EntityField<TPayload extends Record<string, FormValue>> = { key: keyof TPayload; label: string; options?: Array<readonly [FormValue, string]>; kind?: 'date' }
 type EntityDialogMode = 'new' | 'view' | 'edit'
 type EntityEditorConfig<TItem extends { id: string }, TPayload extends Record<string, FormValue>> = {
   path: string
@@ -68,6 +68,64 @@ function compareSortValues(left: SortValue, right: SortValue) {
   const rightValue = right instanceof Date ? right.getTime() : right
   if (typeof leftValue === 'number' && typeof rightValue === 'number') return leftValue - rightValue
   return String(leftValue ?? '').localeCompare(String(rightValue ?? ''), 'es', { numeric: true, sensitivity: 'base' })
+}
+
+const peruDateFormatter = new Intl.DateTimeFormat('es-PE', {
+  day: '2-digit',
+  month: '2-digit',
+  year: 'numeric',
+})
+
+function formatPeruDate(value?: string | null) {
+  if (!value) return ''
+  const match = /^(\d{4})-(\d{2})-(\d{2})/.exec(value)
+  if (!match) return value
+  return peruDateFormatter.format(new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+}
+
+function dateToIso(date: Date) {
+  const year = date.getFullYear()
+  const month = String(date.getMonth() + 1).padStart(2, '0')
+  const day = String(date.getDate()).padStart(2, '0')
+  return `${year}-${month}-${day}`
+}
+
+function parseIsoDate(value?: string | null) {
+  if (!value) return null
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value)
+  if (!match) return null
+  const date = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]))
+  return dateToIso(date) === value ? date : null
+}
+
+function parsePeruDate(value: string) {
+  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value)
+  if (!match) return null
+  const date = new Date(Number(match[3]), Number(match[2]) - 1, Number(match[1]))
+  return date.getDate() === Number(match[1]) && date.getMonth() === Number(match[2]) - 1 && date.getFullYear() === Number(match[3])
+    ? dateToIso(date)
+    : null
+}
+
+function normalizePeruDateInput(value: string) {
+  const digits = value.replace(/\D/g, '').slice(0, 8)
+  if (digits.length <= 2) return digits
+  if (digits.length <= 4) return `${digits.slice(0, 2)}/${digits.slice(2)}`
+  return `${digits.slice(0, 2)}/${digits.slice(2, 4)}/${digits.slice(4)}`
+}
+
+function monthLabel(date: Date) {
+  return new Intl.DateTimeFormat('es-PE', { month: 'long', year: 'numeric' }).format(date)
+}
+
+function calendarDays(month: Date) {
+  const first = new Date(month.getFullYear(), month.getMonth(), 1)
+  const leadingEmptyDays = (first.getDay() + 6) % 7
+  const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate()
+  return [
+    ...Array.from({ length: leadingEmptyDays }, () => null),
+    ...Array.from({ length: daysInMonth }, (_, index) => new Date(month.getFullYear(), month.getMonth(), index + 1)),
+  ]
 }
 
 function useTableState<TItem>(items: TItem[], columns: ReadonlyArray<TableColumn<TItem>>, initialSortIndex = 0) {
@@ -366,8 +424,8 @@ function ProjectsPage() {
         { key: 'name', label: 'Nombre' },
         { key: 'customerId', label: 'Cliente', options: customers.data?.items.map(customer => [customer.id, customer.displayName] as const) ?? [] },
         { key: 'location', label: 'Ubicacion' },
-        { key: 'plannedStartDate', label: 'Fecha inicial' },
-        { key: 'plannedEndDate', label: 'Fecha final' },
+        { key: 'plannedStartDate', label: 'Fecha inicial', kind: 'date' },
+        { key: 'plannedEndDate', label: 'Fecha final', kind: 'date' },
         { key: 'status', label: 'Estado', options: [[1, 'Borrador'], [2, 'Planificado'], [3, 'En progreso'], [4, 'Completado'], [5, 'Cancelado']] },
       ],
       fromItem: item => ({ name: item.name, customerId: item.customerId, description: item.description ?? '', location: item.location ?? '', plannedStartDate: item.plannedStartDate ?? '', plannedEndDate: item.plannedEndDate ?? '', status: item.status, notes: item.notes ?? '' }),
@@ -387,6 +445,7 @@ function EstimatesPage() {
 const estimateSchema = z.object({
   customerId: z.string().min(1),
   title: z.string().min(3),
+  validUntil: z.string().optional(),
   overheadPercentage: z.coerce.number().min(0),
   fixedOverhead: z.coerce.number().min(0),
   profitPercentage: z.coerce.number().min(0).max(99),
@@ -440,7 +499,7 @@ function EstimateBuilder() {
   const [otherCost, setOtherCost] = useState(100)
 
   const form = useForm<EstimateForm>({
-    defaultValues: { customerId: '', title: 'Presupuesto de mantenimiento', pricingMethod: 1, overheadPercentage: 5, fixedOverhead: 50, profitPercentage: 20, taxPercentage: 0 },
+    defaultValues: { customerId: '', title: 'Presupuesto de mantenimiento', validUntil: '', pricingMethod: 1, overheadPercentage: 5, fixedOverhead: 50, profitPercentage: 20, taxPercentage: 0 },
   })
   const values = form.watch()
   const preview = useMemo(() => {
@@ -466,7 +525,7 @@ function EstimateBuilder() {
         projectId: null,
         title: payload.title,
         description: '',
-        validUntil: null,
+        validUntil: payload.validUntil || null,
         pricingMethod: payload.pricingMethod,
         profitPercentage: payload.profitPercentage / 100,
         overheadPercentage: payload.overheadPercentage / 100,
@@ -505,6 +564,7 @@ function EstimateBuilder() {
               <FormControl error={!!fieldState.error}><InputLabel>{t.customer}</InputLabel><Select label={t.customer} {...field}>{customers.data?.items.map(c => <MenuItem key={c.id} value={c.id}>{c.displayName}</MenuItem>)}</Select></FormControl>
             )} />
             <TextField label={t.title} {...form.register('title')} error={!!form.formState.errors.title} helperText={form.formState.errors.title?.message} />
+            <PeruvianDateField label="Valido hasta" value={values.validUntil ?? ''} onChange={value => form.setValue('validUntil', value)} />
             <Stack direction={{ xs: 'column', md: 'row' }} spacing={2}>
               <TextField label="% gastos" type="number" {...form.register('overheadPercentage')} />
               <TextField label="Gasto fijo" type="number" {...form.register('fixedOverhead')} />
@@ -631,6 +691,7 @@ function PrintableEstimate({ estimate }: { estimate: EstimateDetail }) {
     <Divider sx={{ my: 2 }} />
     <h2 className="print-title">{estimate.title}</h2>
     <Typography color="text.secondary">{estimate.customer}</Typography>
+    {estimate.validUntil && <Typography color="text.secondary">Valido hasta: {formatPeruDate(estimate.validUntil)}</Typography>}
     <DataTable items={[...estimate.laborLines.map(x => ({ d: x.workerNameSnapshot, q: x.quantity, u: 'servicio', a: x.laborCost + x.transportationCost })), ...estimate.materialLines.map(x => ({ d: x.nameSnapshot, q: x.quantity, u: x.unitSnapshot, a: x.totalCost })), ...estimate.toolLines.map(x => ({ d: x.nameSnapshot, q: x.usageQuantity, u: 'uso', a: x.totalCost })), ...estimate.otherExpenseLines.map(x => ({ d: x.description, q: x.quantity, u: 'servicio', a: x.totalCost }))]} columns={[['Descripcion', x => x.d], ['Cantidad', x => String(x.q), x => x.q], ['Unidad', x => x.u], ['Importe', x => currency.format(x.a), x => x.a]]} />
     <Box className="print-total"><Typography>Total</Typography><Typography variant="h4">{currency.format(estimate.finalPrice)}</Typography></Box>
   </Paper>
@@ -674,6 +735,14 @@ function EntityDialog<TItem extends { id: string }, TPayload extends Record<stri
                 {field.options.map(([value, label]) => <MenuItem key={String(value)} value={value}>{label}</MenuItem>)}
               </Select>
             </FormControl>
+          ) : field.kind === 'date' ? (
+            <PeruvianDateField
+              key={String(field.key)}
+              label={field.label}
+              value={String(payload[field.key] ?? '')}
+              disabled={readOnly}
+              onChange={value => setPayload({ ...payload, [field.key]: value as TPayload[typeof field.key] })}
+            />
           ) : (
             <TextField
               key={String(field.key)}
@@ -848,6 +917,99 @@ function SearchableSelect(props: { label: string; value: string; options: Readon
     onChange={(_, option) => props.onChange(option?.[0] ?? '')}
     renderInput={params => <TextField {...params} label={props.label} size={props.size} />}
   />
+}
+
+function PeruvianDateField(props: { label: string; value: string; onChange: (value: string) => void; disabled?: boolean; size?: 'small' | 'medium' }) {
+  const selectedDate = parseIsoDate(props.value)
+  const [displayValue, setDisplayValue] = useState(formatPeruDate(props.value))
+  const [calendarOpen, setCalendarOpen] = useState(false)
+  const [visibleMonth, setVisibleMonth] = useState(selectedDate ?? new Date())
+  const invalid = displayValue.length === 10 && !parsePeruDate(displayValue)
+  const selectedIso = selectedDate ? dateToIso(selectedDate) : ''
+  const todayIso = dateToIso(new Date())
+
+  useEffect(() => {
+    setDisplayValue(formatPeruDate(props.value))
+    const nextDate = parseIsoDate(props.value)
+    if (nextDate) setVisibleMonth(nextDate)
+  }, [props.value])
+
+  const selectDate = (date: Date) => {
+    props.onChange(dateToIso(date))
+    setCalendarOpen(false)
+  }
+
+  return <>
+    <Box className="date-field">
+      <TextField
+        label={props.label}
+        value={displayValue}
+        size={props.size}
+        disabled={props.disabled}
+        placeholder="dd/mm/aaaa"
+        error={invalid}
+        helperText={invalid ? 'Fecha invalida' : 'dd/mm/aaaa'}
+        slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 10 } }}
+        onChange={event => {
+          const normalized = normalizePeruDateInput(event.target.value)
+          setDisplayValue(normalized)
+          if (!normalized) props.onChange('')
+          if (normalized.length === 10) {
+            const parsed = parsePeruDate(normalized)
+            if (parsed) props.onChange(parsed)
+          }
+        }}
+        onBlur={() => setDisplayValue(formatPeruDate(props.value))}
+      />
+      <IconButton
+        className="date-calendar-button"
+        aria-label={`Abrir calendario: ${props.label}`}
+        title={`Abrir calendario: ${props.label}`}
+        disabled={props.disabled}
+        onClick={() => setCalendarOpen(true)}
+      >
+        <CalendarDays size={20} />
+      </IconButton>
+    </Box>
+    <Dialog open={calendarOpen} onClose={() => setCalendarOpen(false)} maxWidth="xs" fullWidth>
+      <DialogTitle>
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
+          <IconButton aria-label="Mes anterior" title="Mes anterior" onClick={() => setVisibleMonth(new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() - 1, 1))}>
+            <ChevronLeft size={20} />
+          </IconButton>
+          <Typography variant="h6" sx={{ textTransform: 'capitalize' }}>{monthLabel(visibleMonth)}</Typography>
+          <IconButton aria-label="Mes siguiente" title="Mes siguiente" onClick={() => setVisibleMonth(new Date(visibleMonth.getFullYear(), visibleMonth.getMonth() + 1, 1))}>
+            <ChevronRight size={20} />
+          </IconButton>
+        </Stack>
+      </DialogTitle>
+      <DialogContent>
+        <Box className="calendar-grid calendar-weekdays">
+          {['L', 'M', 'M', 'J', 'V', 'S', 'D'].map((day, index) => <span key={`${day}-${index}`}>{day}</span>)}
+        </Box>
+        <Box className="calendar-grid">
+          {calendarDays(visibleMonth).map((date, index) => date ? (
+            <button
+              className={`calendar-day ${dateToIso(date) === selectedIso ? 'selected' : ''} ${dateToIso(date) === todayIso ? 'today' : ''}`}
+              key={dateToIso(date)}
+              type="button"
+              onClick={() => selectDate(date)}
+            >
+              {date.getDate()}
+            </button>
+          ) : <span key={`empty-${index}`} />)}
+        </Box>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={() => {
+          props.onChange('')
+          setCalendarOpen(false)
+        }}>Limpiar</Button>
+        <Button onClick={() => setCalendarOpen(false)}>Cancelar</Button>
+        <Button variant="contained" onClick={() => selectDate(new Date())}>Hoy</Button>
+      </DialogActions>
+    </Dialog>
+  </>
 }
 
 function BudgetLineSection(props: { title: string; emptyText: string; children: ReactNode }) {
