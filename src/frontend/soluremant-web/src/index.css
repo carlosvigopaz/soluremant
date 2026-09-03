@@ -279,6 +279,65 @@ a {
   gap: 2px;
 }
 
+.budget-line-section {
+  display: grid;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.budget-line-empty {
+  font-size: 0.9rem !important;
+}
+
+.budget-line-row {
+  display: grid;
+  grid-template-columns: minmax(180px, 1.6fr) minmax(170px, 1fr) minmax(150px, auto) 40px;
+  gap: 10px;
+  align-items: center;
+  padding: 10px;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.budget-line-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(76px, 1fr));
+  gap: 8px;
+}
+
+.line-select {
+  min-width: 0 !important;
+}
+
+.line-subtotal {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+  text-align: right;
+}
+
+.line-subtotal span {
+  color: #64748b;
+  font-size: 0.78rem;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.line-subtotal strong {
+  color: #0f766e;
+  font-size: 0.95rem;
+  font-weight: 900;
+  overflow-wrap: anywhere;
+}
+
+.line-remove-button {
+  justify-self: end;
+}
+
 .row-actions {
   min-width: 76px;
 }
@@ -483,6 +542,25 @@ a {
 
   .line-adder .MuiButton-root {
     width: 100%;
+  }
+
+  .budget-line-row {
+    grid-template-columns: 1fr;
+  }
+
+  .budget-line-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .line-subtotal {
+    text-align: left;
+  }
+
+  .line-remove-button {
+    justify-self: stretch;
+    width: 100%;
+    border: 1px solid #fecaca !important;
+    border-radius: 8px !important;
   }
 
   .summary-row {

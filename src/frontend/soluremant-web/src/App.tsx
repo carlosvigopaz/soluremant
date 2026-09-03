@@ -6,7 +6,7 @@ import {
 } from '@mui/material'
 import { QueryClient, QueryClientProvider, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Calculator, FileText, Hammer, Home, LogOut, Menu as MenuIcon, Package, Pencil, Plus, Printer, Trash2, Users, Wrench, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { Children, useMemo, useState, type ReactNode } from 'react'
 import { Controller, useForm } from 'react-hook-form'
 import { Navigate, NavLink, Route, BrowserRouter as Router, Routes, useNavigate, useParams } from 'react-router-dom'
 import { z } from 'zod'
@@ -394,6 +394,34 @@ const estimateSchema = z.object({
   pricingMethod: z.coerce.number().pipe(z.union([z.literal(1), z.literal(2)])),
 })
 type EstimateForm = z.infer<typeof estimateSchema>
+type LaborDraftLine = { worker: Worker; quantity: number; transportQuantity: number }
+type MaterialDraftLine = { material: Material; quantity: number }
+type ToolDraftLine = { tool: Tool; quantity: number; usageQuantity: number }
+
+function workerRate(worker: Worker) {
+  return worker.defaultPaymentBasis === 1 ? worker.defaultHourlyCost : worker.defaultDailyCost
+}
+
+function workerUnit(worker: Worker) {
+  return worker.defaultPaymentBasis === 1 ? 'horas' : 'dias'
+}
+
+function toolRate(tool: Tool) {
+  if (tool.defaultCostMethod === 1) return tool.defaultHourlyCost
+  if (tool.defaultCostMethod === 2) return tool.defaultDailyCost
+  return tool.defaultFixedCost
+}
+
+function toolUnit(tool: Tool) {
+  if (tool.defaultCostMethod === 1) return 'horas'
+  if (tool.defaultCostMethod === 2) return 'dias'
+  return 'usos'
+}
+
+function nonNegativeNumber(value: string) {
+  const next = Number(value)
+  return Number.isFinite(next) && next >= 0 ? next : 0
+}
 
 function EstimateBuilder() {
   const auth = useAuth()
@@ -406,9 +434,9 @@ function EstimateBuilder() {
   const [laborWorkerId, setLaborWorkerId] = useState('')
   const [materialId, setMaterialId] = useState('')
   const [toolId, setToolId] = useState('')
-  const [laborLines, setLaborLines] = useState<Array<{ worker: Worker; quantity: number; transportQuantity: number }>>([])
-  const [materialLines, setMaterialLines] = useState<Array<{ material: Material; quantity: number }>>([])
-  const [toolLines, setToolLines] = useState<Array<{ tool: Tool; usageQuantity: number }>>([])
+  const [laborLines, setLaborLines] = useState<LaborDraftLine[]>([])
+  const [materialLines, setMaterialLines] = useState<MaterialDraftLine[]>([])
+  const [toolLines, setToolLines] = useState<ToolDraftLine[]>([])
   const [otherCost, setOtherCost] = useState(100)
 
   const form = useForm<EstimateForm>({
@@ -416,10 +444,10 @@ function EstimateBuilder() {
   })
   const values = form.watch()
   const preview = useMemo(() => {
-    const laborCost = laborLines.reduce((s, x) => s + x.quantity * (x.worker.defaultPaymentBasis === 1 ? x.worker.defaultHourlyCost : x.worker.defaultDailyCost), 0)
+    const laborCost = laborLines.reduce((s, x) => s + x.quantity * workerRate(x.worker), 0)
     const transportationCost = laborLines.reduce((s, x) => s + x.transportQuantity * x.worker.defaultTransportationFare, 0)
     const materialCost = materialLines.reduce((s, x) => s + x.quantity * x.material.defaultUnitCost, 0)
-    const toolCost = toolLines.reduce((s, x) => s + x.usageQuantity * x.tool.defaultDailyCost, 0)
+    const toolCost = toolLines.reduce((s, x) => s + x.quantity * x.usageQuantity * toolRate(x.tool), 0)
     return calculatePreview({
       laborCost, transportationCost, materialCost, toolCost, otherExpensesCost: otherCost,
       fixedOverhead: Number(values.fixedOverhead) || 0,
@@ -448,7 +476,7 @@ function EstimateBuilder() {
         internalNotes: '',
         laborLines: laborLines.map(x => ({ workerId: x.worker.id, rateBasis: x.worker.defaultPaymentBasis, quantity: x.quantity, costRate: null, transportationMode: null, transportationUnitCost: null, transportationQuantity: x.transportQuantity, notes: '' })),
         materialLines: materialLines.map(x => ({ materialId: x.material.id, quantity: x.quantity, unitCost: null, notes: '' })),
-        toolLines: toolLines.map(x => ({ toolId: x.tool.id, costMethod: null, quantity: 1, usageQuantity: x.usageQuantity, usageRate: null, notes: '' })),
+        toolLines: toolLines.map(x => ({ toolId: x.tool.id, costMethod: null, quantity: x.quantity, usageQuantity: x.usageQuantity, usageRate: null, notes: '' })),
         otherExpenseLines: otherCost > 0 ? [{ description: 'Otros gastos', quantity: 1, unitCost: otherCost, notes: '' }] : [],
       }),
     }),
@@ -461,6 +489,10 @@ function EstimateBuilder() {
   if (!canManage(auth.roles)) return <ForbiddenAccess />
 
   const busy = customers.isLoading || workers.isLoading || materials.isLoading || tools.isLoading
+  const updateLaborLine = (index: number, changes: Partial<LaborDraftLine>) => setLaborLines(lines => lines.map((line, current) => current === index ? { ...line, ...changes } : line))
+  const updateMaterialLine = (index: number, changes: Partial<MaterialDraftLine>) => setMaterialLines(lines => lines.map((line, current) => current === index ? { ...line, ...changes } : line))
+  const updateToolLine = (index: number, changes: Partial<ToolDraftLine>) => setToolLines(lines => lines.map((line, current) => current === index ? { ...line, ...changes } : line))
+
   return <Page title={t.estimateBuilder}>
     {busy ? <CircularProgress /> : (
       <Box component="form" onSubmit={form.handleSubmit(data => {
@@ -485,16 +517,93 @@ function EstimateBuilder() {
             <Divider />
             <LineAdder title={t.labor} value={laborWorkerId} onChange={setLaborWorkerId} options={workers.data?.items.map(x => [x.id, `${x.name} - ${x.specialty}`] as const) ?? []} onAdd={() => {
               const worker = workers.data?.items.find(x => x.id === laborWorkerId)
-              if (worker) setLaborLines([...laborLines, { worker, quantity: worker.defaultPaymentBasis === 1 ? 8 : 1, transportQuantity: 1 }])
+              if (worker) {
+                setLaborLines([...laborLines, { worker, quantity: worker.defaultPaymentBasis === 1 ? 8 : 1, transportQuantity: 1 }])
+                setLaborWorkerId('')
+              }
             }} />
+            <BudgetLineSection title={`Trabajadores agregados (${laborLines.length})`} emptyText="Todavia no agregaste trabajadores.">
+              {laborLines.map((line, index) => (
+                <Box className="budget-line-row" key={`${line.worker.id}-${index}`}>
+                  <FormControl className="line-select" size="small">
+                    <InputLabel>Trabajador</InputLabel>
+                    <Select label="Trabajador" value={line.worker.id} onChange={event => {
+                      const worker = workers.data?.items.find(x => x.id === String(event.target.value))
+                      if (worker) updateLaborLine(index, { worker })
+                    }}>
+                      {workers.data?.items.map(worker => <MenuItem key={worker.id} value={worker.id}>{worker.name} - {worker.specialty}</MenuItem>)}
+                    </Select>
+                  </FormControl>
+                  <Box className="budget-line-fields">
+                    <TextField size="small" label={workerUnit(line.worker)} type="number" value={line.quantity} onChange={event => updateLaborLine(index, { quantity: nonNegativeNumber(event.target.value) })} />
+                    <TextField size="small" label="Viajes" type="number" value={line.transportQuantity} onChange={event => updateLaborLine(index, { transportQuantity: nonNegativeNumber(event.target.value) })} />
+                  </Box>
+                  <LineSubtotal details={`${currency.format(workerRate(line.worker))}/${workerUnit(line.worker)} + ${currency.format(line.worker.defaultTransportationFare)}/viaje`} value={line.quantity * workerRate(line.worker) + line.transportQuantity * line.worker.defaultTransportationFare} />
+                  <IconButton className="line-remove-button" aria-label="Quitar trabajador" title="Quitar trabajador" color="error" onClick={() => setLaborLines(lines => lines.filter((_, current) => current !== index))}>
+                    <Trash2 size={18} />
+                  </IconButton>
+                </Box>
+              ))}
+            </BudgetLineSection>
             <LineAdder title={t.materials} value={materialId} onChange={setMaterialId} options={materials.data?.items.map(x => [x.id, `${x.name} (${currency.format(x.defaultUnitCost)})`] as const) ?? []} onAdd={() => {
               const material = materials.data?.items.find(x => x.id === materialId)
-              if (material) setMaterialLines([...materialLines, { material, quantity: 1 }])
+              if (material) {
+                setMaterialLines([...materialLines, { material, quantity: 1 }])
+                setMaterialId('')
+              }
             }} />
-            <LineAdder title={t.tools} value={toolId} onChange={setToolId} options={tools.data?.items.map(x => [x.id, `${x.name} (${currency.format(x.defaultDailyCost)}/dia)`] as const) ?? []} onAdd={() => {
+            <BudgetLineSection title={`Materiales agregados (${materialLines.length})`} emptyText="Todavia no agregaste materiales.">
+              {materialLines.map((line, index) => (
+                <Box className="budget-line-row" key={`${line.material.id}-${index}`}>
+                  <FormControl className="line-select" size="small">
+                    <InputLabel>Material</InputLabel>
+                    <Select label="Material" value={line.material.id} onChange={event => {
+                      const material = materials.data?.items.find(x => x.id === String(event.target.value))
+                      if (material) updateMaterialLine(index, { material })
+                    }}>
+                      {materials.data?.items.map(material => <MenuItem key={material.id} value={material.id}>{material.name} ({currency.format(material.defaultUnitCost)})</MenuItem>)}
+                    </Select>
+                  </FormControl>
+                  <Box className="budget-line-fields">
+                    <TextField size="small" label={`Cantidad (${line.material.unitOfMeasure})`} type="number" value={line.quantity} onChange={event => updateMaterialLine(index, { quantity: nonNegativeNumber(event.target.value) })} />
+                  </Box>
+                  <LineSubtotal details={`${currency.format(line.material.defaultUnitCost)}/${line.material.unitOfMeasure}`} value={line.quantity * line.material.defaultUnitCost} />
+                  <IconButton className="line-remove-button" aria-label="Quitar material" title="Quitar material" color="error" onClick={() => setMaterialLines(lines => lines.filter((_, current) => current !== index))}>
+                    <Trash2 size={18} />
+                  </IconButton>
+                </Box>
+              ))}
+            </BudgetLineSection>
+            <LineAdder title={t.tools} value={toolId} onChange={setToolId} options={tools.data?.items.map(x => [x.id, `${x.name} (${currency.format(toolRate(x))}/${toolUnit(x)})`] as const) ?? []} onAdd={() => {
               const tool = tools.data?.items.find(x => x.id === toolId)
-              if (tool) setToolLines([...toolLines, { tool, usageQuantity: 1 }])
+              if (tool) {
+                setToolLines([...toolLines, { tool, quantity: 1, usageQuantity: 1 }])
+                setToolId('')
+              }
             }} />
+            <BudgetLineSection title={`Herramientas agregadas (${toolLines.length})`} emptyText="Todavia no agregaste herramientas.">
+              {toolLines.map((line, index) => (
+                <Box className="budget-line-row" key={`${line.tool.id}-${index}`}>
+                  <FormControl className="line-select" size="small">
+                    <InputLabel>Herramienta</InputLabel>
+                    <Select label="Herramienta" value={line.tool.id} onChange={event => {
+                      const tool = tools.data?.items.find(x => x.id === String(event.target.value))
+                      if (tool) updateToolLine(index, { tool })
+                    }}>
+                      {tools.data?.items.map(tool => <MenuItem key={tool.id} value={tool.id}>{tool.name} ({currency.format(toolRate(tool))}/{toolUnit(tool)})</MenuItem>)}
+                    </Select>
+                  </FormControl>
+                  <Box className="budget-line-fields">
+                    <TextField size="small" label="Cantidad" type="number" value={line.quantity} onChange={event => updateToolLine(index, { quantity: nonNegativeNumber(event.target.value) })} />
+                    <TextField size="small" label={toolUnit(line.tool)} type="number" value={line.usageQuantity} onChange={event => updateToolLine(index, { usageQuantity: nonNegativeNumber(event.target.value) })} />
+                  </Box>
+                  <LineSubtotal details={`${currency.format(toolRate(line.tool))}/${toolUnit(line.tool)}`} value={line.quantity * line.usageQuantity * toolRate(line.tool)} />
+                  <IconButton className="line-remove-button" aria-label="Quitar herramienta" title="Quitar herramienta" color="error" onClick={() => setToolLines(lines => lines.filter((_, current) => current !== index))}>
+                    <Trash2 size={18} />
+                  </IconButton>
+                </Box>
+              ))}
+            </BudgetLineSection>
             <TextField label={t.other} type="number" value={otherCost} onChange={e => setOtherCost(Number(e.target.value))} />
             {mutation.isError && <ErrorBox error={mutation.error} />}
             <Button type="submit" variant="contained" size="large" disabled={mutation.isPending}>{t.create}</Button>
@@ -732,7 +841,22 @@ function EstimateTable({ estimates }: { estimates: EstimateListItem[] }) {
 }
 
 function LineAdder(props: { title: string; value: string; options: ReadonlyArray<readonly [string, string]>; onChange: (value: string) => void; onAdd: () => void }) {
-  return <Stack className="line-adder" direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { xs: 'stretch', sm: 'center' } }}><FormControl fullWidth><InputLabel>{props.title}</InputLabel><Select label={props.title} value={props.value} onChange={e => props.onChange(e.target.value)}>{props.options.map(([id, label]) => <MenuItem key={id} value={id}>{label}</MenuItem>)}</Select></FormControl><Button variant="outlined" onClick={props.onAdd}>Agregar</Button></Stack>
+  return <Stack className="line-adder" direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { xs: 'stretch', sm: 'center' } }}><FormControl fullWidth><InputLabel>{props.title}</InputLabel><Select label={props.title} value={props.value} onChange={e => props.onChange(e.target.value)}>{props.options.map(([id, label]) => <MenuItem key={id} value={id}>{label}</MenuItem>)}</Select></FormControl><Button variant="outlined" onClick={props.onAdd} disabled={!props.value}>Agregar</Button></Stack>
+}
+
+function BudgetLineSection(props: { title: string; emptyText: string; children: ReactNode }) {
+  const hasChildren = Children.count(props.children) > 0
+  return <Box className="budget-line-section">
+    <Typography variant="subtitle2">{props.title}</Typography>
+    {hasChildren ? props.children : <Typography className="budget-line-empty" color="text.secondary">{props.emptyText}</Typography>}
+  </Box>
+}
+
+function LineSubtotal({ details, value }: { details: string; value: number }) {
+  return <Box className="line-subtotal">
+    <span>{details}</span>
+    <strong>{currency.format(value)}</strong>
+  </Box>
 }
 
 function SummaryRow({ label, value, strong }: { label: string; value: number; strong?: boolean }) {
