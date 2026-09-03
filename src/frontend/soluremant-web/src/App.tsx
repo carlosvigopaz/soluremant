@@ -1,6 +1,6 @@
 import './index.css'
 import {
-  Alert, AppBar, Box, Button, Chip, CircularProgress, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Drawer, FormControl, IconButton, InputLabel,
+  Alert, AppBar, Autocomplete, Box, Button, Chip, CircularProgress, Container, Dialog, DialogActions, DialogContent, DialogTitle, Divider, Drawer, FormControl, IconButton, InputLabel,
   MenuItem, Paper, Select, Stack, Table, TableBody, TableCell, TableHead, TablePagination, TableRow, TableSortLabel, TextField, Toolbar,
   Typography,
 } from '@mui/material'
@@ -525,15 +525,10 @@ function EstimateBuilder() {
             <BudgetLineSection title={`Trabajadores agregados (${laborLines.length})`} emptyText="Todavia no agregaste trabajadores.">
               {laborLines.map((line, index) => (
                 <Box className="budget-line-row" key={`${line.worker.id}-${index}`}>
-                  <FormControl className="line-select" size="small">
-                    <InputLabel>Trabajador</InputLabel>
-                    <Select label="Trabajador" value={line.worker.id} onChange={event => {
-                      const worker = workers.data?.items.find(x => x.id === String(event.target.value))
-                      if (worker) updateLaborLine(index, { worker })
-                    }}>
-                      {workers.data?.items.map(worker => <MenuItem key={worker.id} value={worker.id}>{worker.name} - {worker.specialty}</MenuItem>)}
-                    </Select>
-                  </FormControl>
+                  <SearchableSelect className="line-select" label="Trabajador" size="small" value={line.worker.id} options={workers.data?.items.map(worker => [worker.id, `${worker.name} - ${worker.specialty}`] as const) ?? []} onChange={value => {
+                    const worker = workers.data?.items.find(x => x.id === value)
+                    if (worker) updateLaborLine(index, { worker })
+                  }} />
                   <Box className="budget-line-fields">
                     <TextField size="small" label={workerUnit(line.worker)} type="number" value={line.quantity} onChange={event => updateLaborLine(index, { quantity: nonNegativeNumber(event.target.value) })} />
                     <TextField size="small" label="Viajes" type="number" value={line.transportQuantity} onChange={event => updateLaborLine(index, { transportQuantity: nonNegativeNumber(event.target.value) })} />
@@ -555,15 +550,10 @@ function EstimateBuilder() {
             <BudgetLineSection title={`Materiales agregados (${materialLines.length})`} emptyText="Todavia no agregaste materiales.">
               {materialLines.map((line, index) => (
                 <Box className="budget-line-row" key={`${line.material.id}-${index}`}>
-                  <FormControl className="line-select" size="small">
-                    <InputLabel>Material</InputLabel>
-                    <Select label="Material" value={line.material.id} onChange={event => {
-                      const material = materials.data?.items.find(x => x.id === String(event.target.value))
+                  <SearchableSelect className="line-select" label="Material" size="small" value={line.material.id} options={materials.data?.items.map(material => [material.id, `${material.name} (${currency.format(material.defaultUnitCost)})`] as const) ?? []} onChange={value => {
+                      const material = materials.data?.items.find(x => x.id === value)
                       if (material) updateMaterialLine(index, { material })
-                    }}>
-                      {materials.data?.items.map(material => <MenuItem key={material.id} value={material.id}>{material.name} ({currency.format(material.defaultUnitCost)})</MenuItem>)}
-                    </Select>
-                  </FormControl>
+                    }} />
                   <Box className="budget-line-fields">
                     <TextField size="small" label={`Cantidad (${line.material.unitOfMeasure})`} type="number" value={line.quantity} onChange={event => updateMaterialLine(index, { quantity: nonNegativeNumber(event.target.value) })} />
                   </Box>
@@ -584,15 +574,10 @@ function EstimateBuilder() {
             <BudgetLineSection title={`Herramientas agregadas (${toolLines.length})`} emptyText="Todavia no agregaste herramientas.">
               {toolLines.map((line, index) => (
                 <Box className="budget-line-row" key={`${line.tool.id}-${index}`}>
-                  <FormControl className="line-select" size="small">
-                    <InputLabel>Herramienta</InputLabel>
-                    <Select label="Herramienta" value={line.tool.id} onChange={event => {
-                      const tool = tools.data?.items.find(x => x.id === String(event.target.value))
+                  <SearchableSelect className="line-select" label="Herramienta" size="small" value={line.tool.id} options={tools.data?.items.map(tool => [tool.id, `${tool.name} (${currency.format(toolRate(tool))}/${toolUnit(tool)})`] as const) ?? []} onChange={value => {
+                      const tool = tools.data?.items.find(x => x.id === value)
                       if (tool) updateToolLine(index, { tool })
-                    }}>
-                      {tools.data?.items.map(tool => <MenuItem key={tool.id} value={tool.id}>{tool.name} ({currency.format(toolRate(tool))}/{toolUnit(tool)})</MenuItem>)}
-                    </Select>
-                  </FormControl>
+                    }} />
                   <Box className="budget-line-fields">
                     <TextField size="small" label="Cantidad" type="number" value={line.quantity} onChange={event => updateToolLine(index, { quantity: nonNegativeNumber(event.target.value) })} />
                     <TextField size="small" label={toolUnit(line.tool)} type="number" value={line.usageQuantity} onChange={event => updateToolLine(index, { usageQuantity: nonNegativeNumber(event.target.value) })} />
@@ -841,7 +826,28 @@ function EstimateTable({ estimates }: { estimates: EstimateListItem[] }) {
 }
 
 function LineAdder(props: { title: string; value: string; options: ReadonlyArray<readonly [string, string]>; onChange: (value: string) => void; onAdd: () => void }) {
-  return <Stack className="line-adder" direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { xs: 'stretch', sm: 'center' } }}><FormControl fullWidth><InputLabel>{props.title}</InputLabel><Select label={props.title} value={props.value} onChange={e => props.onChange(e.target.value)}>{props.options.map(([id, label]) => <MenuItem key={id} value={id}>{label}</MenuItem>)}</Select></FormControl><Button variant="outlined" onClick={props.onAdd} disabled={!props.value}>Agregar</Button></Stack>
+  return <Stack className="line-adder" direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ alignItems: { xs: 'stretch', sm: 'center' } }}>
+    <SearchableSelect label={props.title} value={props.value} options={props.options} onChange={props.onChange} />
+    <Button variant="outlined" onClick={props.onAdd} disabled={!props.value}>Agregar</Button>
+  </Stack>
+}
+
+function SearchableSelect(props: { label: string; value: string; options: ReadonlyArray<readonly [string, string]>; onChange: (value: string) => void; className?: string; size?: 'small' | 'medium' }) {
+  const selected = props.options.find(([id]) => id === props.value) ?? null
+  return <Autocomplete
+    className={props.className}
+    fullWidth
+    options={[...props.options]}
+    value={selected}
+    getOptionLabel={option => option[1]}
+    isOptionEqualToValue={(option, value) => option[0] === value[0]}
+    noOptionsText="Sin resultados"
+    clearText="Limpiar"
+    openText="Abrir"
+    closeText="Cerrar"
+    onChange={(_, option) => props.onChange(option?.[0] ?? '')}
+    renderInput={params => <TextField {...params} label={props.label} size={props.size} />}
+  />
 }
 
 function BudgetLineSection(props: { title: string; emptyText: string; children: ReactNode }) {
