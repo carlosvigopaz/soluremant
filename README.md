@@ -101,30 +101,30 @@ The PostgreSQL integration test uses Testcontainers and runs when Docker is avai
 powershell -ExecutionPolicy Bypass -File scripts/render-production-config.ps1
 docker build -f src/backend/soluremant.Api/Dockerfile -t soluremant-api:latest .
 docker build -f src/frontend/soluremant-web/Dockerfile -t soluremant-web:latest .
-docker compose --env-file secrets/oracle-production.env -f docker-compose.production.yml --profile migrate run --rm migrate
-docker compose --env-file secrets/oracle-production.env -f docker-compose.production.yml up -d --build
+docker compose --env-file secrets/production.env -f docker-compose.production.yml --profile migrate run --rm migrate
+docker compose --env-file secrets/production.env -f docker-compose.production.yml up -d --build
 ```
 
-Images used are official multi-architecture images suitable for x64 and ARM64, including OCI Ampere A1: `mcr.microsoft.com/dotnet/*:10.0-alpine`, `node:22-alpine`, `nginx:1.29-alpine`, `postgres:18-alpine`, `quay.io/keycloak/keycloak:26.4`, and `caddy:2.10-alpine`.
+Images used are official x64-compatible images suitable for a small Linux VPS: `mcr.microsoft.com/dotnet/*:10.0-alpine`, `node:22-alpine`, `nginx:1.29-alpine`, `postgres:18-alpine`, `quay.io/keycloak/keycloak:26.4`, and `caddy:2.10-alpine`.
 
 Production uses one PostgreSQL container with two separate databases: `SOLUREMANT_DB_NAME` for the .NET API and `KEYCLOAK_DB_NAME` for Keycloak. Production Keycloak import uses `secrets/keycloak/soluremant-realm.json`, generated from `infrastructure/keycloak-templates/soluremant-realm.production.template.json`. The `secrets/` directory is ignored by git.
 
-## OCI Always Free Deployment
+## netcup VPS Deployment
 
-See `docs/oracle-always-free.md` for the full deployment runbook.
+See `docs/netcup-vps-deployment.md` for the full deployment runbook.
 
-1. Provision an Oracle Cloud Infrastructure Always Free Ampere A1 Linux VM.
+1. Provision a netcup VPS with Ubuntu 24.04 LTS.
 2. Open ports `80` and `443`; restrict SSH.
 3. Install Docker Engine and the Compose plugin.
 4. Clone this repository or copy built images.
-5. Create `secrets/oracle-production.env` and set strong production values.
+5. Create `secrets/production.env` and set strong production values.
 6. Render `secrets/keycloak/soluremant-realm.json` with `scripts/render-production-config.ps1`.
 7. Point DNS for `APP_DOMAIN`, `API_DOMAIN`, and `AUTH_DOMAIN` to the VM.
-8. Run `docker compose --env-file secrets/oracle-production.env -f docker-compose.production.yml --profile migrate run --rm migrate`.
-9. Run `docker compose --env-file secrets/oracle-production.env -f docker-compose.production.yml up -d --build`.
+8. Run `docker compose --env-file secrets/production.env -f docker-compose.production.yml --profile migrate run --rm migrate`.
+9. Run `docker compose --env-file secrets/production.env -f docker-compose.production.yml up -d --build`.
 10. Confirm Caddy obtains certificates and the API `/health` endpoint responds.
 
-DNS records and OCI account provisioning require your cloud/DNS credentials.
+DNS records and VPS account provisioning require your hosting/DNS credentials.
 
 ## Environment Variables
 

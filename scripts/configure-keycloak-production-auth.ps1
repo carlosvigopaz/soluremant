@@ -1,5 +1,5 @@
 param(
-  [string]$ProductionEnvFile = "secrets/oracle-production.env",
+  [string]$ProductionEnvFile = "secrets/production.env",
   [string]$ProviderEnvFile = "secrets/keycloak-production-identity-providers.env"
 )
 

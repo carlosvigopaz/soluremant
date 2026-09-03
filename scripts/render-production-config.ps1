@@ -1,5 +1,5 @@
 param(
-  [string]$EnvFile = "secrets/oracle-production.env",
+  [string]$EnvFile = "secrets/production.env",
   [string]$TemplatePath = "infrastructure/keycloak-templates/soluremant-realm.production.template.json",
   [string]$OutputPath = "secrets/keycloak/soluremant-realm.json"
 )

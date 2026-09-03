@@ -130,7 +130,7 @@ Production uses:
 
 ```text
 docker-compose.production.yml
-secrets/oracle-production.env
+secrets/production.env
 secrets/keycloak/soluremant-realm.json
 ```
 
@@ -161,7 +161,7 @@ https://auth.presupuesto.soluremant.pe/admin
 Production Keycloak admin credentials are in the ignored file:
 
 ```text
-secrets/oracle-production.env
+secrets/production.env
 ```
 
 Relevant variables:
